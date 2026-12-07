@@ -10,15 +10,9 @@
   - Курсы банков: страница `bank.uz/currency` (блоки `#best_USD`, `#best_EUR` и т. д.).
 - `index.php` + `app/page.php` рендерят страницу из `storage/rates.json`. `.htaccess` отдаёт `/ru/` и закрывает служебные папки.
 
-## Cron (FASTPANEL → Планировщик)
+## Cron
 
-Каждые 30 минут, от пользователя сайта:
-
-```
-*/30 * * * * /opt/php83/bin/php /var/www/fixupapplian_usr/data/www/kurstoday.uz/cron/update.php
-```
-
-Путь к PHP зависит от версии, выбранной для сайта в FASTPANEL.
+Ставится автоматически при каждом деплое: строка с меткой `# kurstoday-rates` в crontab пользователя сайта, раз в 30 минут. Лог: `storage/cron.log`. Проверить на сервере: `crontab -u fixupapplian_usr -l`.
 
 ## Деплой
 

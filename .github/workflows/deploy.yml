@@ -84,4 +84,9 @@ jobs:
           # First data load so the page is not empty right after the first deploy.
           PHP=$(ls -d /opt/php8*/bin/php 2>/dev/null | sort -V | tail -1); PHP=${PHP:-php}
           if [ "$(id -u)" = "0" ]; then sudo -u "$2" "$PHP" cron/update.php || true; else "$PHP" cron/update.php || true; fi
+          # Cron: refresh rates every 30 minutes as the site owner. Idempotent: the line is replaced by its marker.
+          LINE="*/30 * * * * $PHP $1/cron/update.php >> $1/storage/cron.log 2>&1 # kurstoday-rates"
+          if [ "$(id -u)" = "0" ]; then CT="crontab -u $2"; else CT="crontab"; fi
+          { $CT -l 2>/dev/null | grep -v '# kurstoday-rates' || true; echo "$LINE"; } | $CT -
+          echo "cron installed:"; $CT -l | grep '# kurstoday-rates'
           REMOTE
