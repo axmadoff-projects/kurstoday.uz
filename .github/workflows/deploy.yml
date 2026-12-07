@@ -36,12 +36,12 @@ jobs:
 
       - name: Check secrets
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_KEY }}
+          SSH_HOST: ${{ secrets.VPS_HOST }}
         run: |
           missing=""
-          [ -n "$SSH_HOST" ] || missing="$missing SSH_HOST"
-          [ -n "$SSH_PRIVATE_KEY" ] || missing="$missing SSH_PRIVATE_KEY"
+          [ -n "$SSH_HOST" ] || missing="$missing VPS_HOST"
+          [ -n "$SSH_PRIVATE_KEY" ] || missing="$missing VPS_SSH_KEY"
           if [ -n "$missing" ]; then
             echo "::error::Missing secrets:$missing (add them in the organization or repository settings)"
             exit 1
@@ -49,9 +49,9 @@ jobs:
 
       - name: Set up SSH
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+          SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_KEY }}
+          SSH_HOST: ${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_PORT || '22' }}
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
@@ -59,9 +59,9 @@ jobs:
 
       - name: Upload files
         env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER || 'root' }}
-          SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+          SSH_HOST: ${{ secrets.VPS_HOST }}
+          SSH_USER: ${{ secrets.VPS_USER || 'root' }}
+          SSH_PORT: ${{ secrets.VPS_PORT || '22' }}
         run: |
           rsync -az --delete \
             --exclude='.git/' --exclude='.github/' --exclude='tests/' \
@@ -71,9 +71,9 @@ jobs:
 
       - name: Fix permissions and refresh rates
         env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER || 'root' }}
-          SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+          SSH_HOST: ${{ secrets.VPS_HOST }}
+          SSH_USER: ${{ secrets.VPS_USER || 'root' }}
+          SSH_PORT: ${{ secrets.VPS_PORT || '22' }}
         run: |
           ssh -i ~/.ssh/id_deploy -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" bash -s -- "$DEPLOY_PATH" "$SITE_OWNER" <<'REMOTE'
           set -e

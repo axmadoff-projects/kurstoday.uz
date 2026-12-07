@@ -22,7 +22,7 @@
 
 ## Деплой
 
-Пуш в `main` → GitHub Actions: lint и тесты, затем `rsync` на VPS и первое обновление курсов. Нужны секреты: `SSH_HOST`, `SSH_PRIVATE_KEY`, опционально `SSH_USER` (по умолчанию root) и `SSH_PORT` (по умолчанию 22).
+Пуш в `main` → GitHub Actions: lint и тесты, затем `rsync` на VPS и первое обновление курсов. Нужны секреты организации: `VPS_HOST`, `VPS_SSH_KEY`, опционально `VPS_USER` (по умолчанию root) и `VPS_PORT` (по умолчанию 22).
 
 ## Локально
 
