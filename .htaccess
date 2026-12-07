@@ -1,0 +1,11 @@
+# kurstoday.uz (Apache behind nginx in FASTPANEL)
+Options -Indexes
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^ru/?$ index.php?lang=ru [L,QSA]
+  # Internal folders are not reachable over HTTP.
+  RewriteRule ^(app|cron|tests|storage)(/|$) - [F,L]
+  RewriteRule ^(README\.md|\.git.*)$ - [F,L]
+</IfModule>

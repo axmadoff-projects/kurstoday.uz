@@ -1,0 +1,74 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  DEPLOY_PATH: /var/www/fixupapplian_usr/data/www/kurstoday.uz
+  # Site owner in FASTPANEL. Files are chowned to it when deploying as root.
+  SITE_OWNER: fixupapplian_usr
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: dom, curl, mbstring
+      - name: Lint
+        run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
+      - name: Tests
+        run: php tests/run.php
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Upload files
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+        run: |
+          rsync -az --delete \
+            --exclude='.git/' --exclude='.github/' --exclude='tests/' \
+            --exclude='/storage/' --exclude='README.md' --exclude='.gitignore' \
+            -e "ssh -i ~/.ssh/id_deploy -p $SSH_PORT" \
+            ./ "$SSH_USER@$SSH_HOST:$DEPLOY_PATH/"
+
+      - name: Fix permissions and refresh rates
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+        run: |
+          ssh -i ~/.ssh/id_deploy -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" bash -s -- "$DEPLOY_PATH" "$SITE_OWNER" <<'REMOTE'
+          set -e
+          cd "$1"
+          mkdir -p storage
+          [ -f storage/.htaccess ] || printf 'Require all denied\n' > storage/.htaccess
+          if [ "$(id -u)" = "0" ]; then chown -R "$2:$2" "$1"; fi
+          # First data load so the page is not empty right after the first deploy.
+          PHP=$(ls -d /opt/php8*/bin/php 2>/dev/null | sort -V | tail -1); PHP=${PHP:-php}
+          if [ "$(id -u)" = "0" ]; then sudo -u "$2" "$PHP" cron/update.php || true; else "$PHP" cron/update.php || true; fi
+          REMOTE

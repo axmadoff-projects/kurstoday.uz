@@ -1,0 +1,3 @@
+/storage/*
+!/storage/.htaccess
+.DS_Store
