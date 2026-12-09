@@ -16,6 +16,7 @@ require __DIR__ . '/../app/Http.php';
 require __DIR__ . '/../app/Sources.php';
 require __DIR__ . '/../app/Store.php';
 require __DIR__ . '/../app/Branches.php';
+require __DIR__ . '/../app/BankSites.php';
 $config = require __DIR__ . '/../app/config.php';
 
 $store = new Store($config['storage']);
@@ -39,6 +40,35 @@ try {
 
 try {
     $data['banks'] = Sources::parseBankUz(Http::get($config['sources']['bank'], $config), $config['currencies']);
+} catch (Throwable $e) {
+    $data['errors'][] = 'banks: ' . $e->getMessage();
+    // bank.uz failed: keep its last quotes, but only those that did not come from the banks' sites.
+    $data['banks'] = array_map(fn($l) => array_filter($l, fn($b) => ($b['src'] ?? '') !== 'site'), $prev['banks'] ?? []);
+}
+
+// Banks' own sites: their quotes replace bank.uz ones, which stay as the fallback.
+$data['sites'] = $prev['sites'] ?? [];
+try {
+    $perUnit = [];
+    foreach ($data['cbu'] ?? [] as $c) {
+        $perUnit[$c['code']] = $c['rate'] / max(1, $c['nominal']);
+    }
+    $sites = BankSites::fetchAll($config, $perUnit);
+    $data['banks'] = BankSites::merge($data['banks'] ?? [], $sites['quotes']);
+    foreach ($sites['status'] as $slug => $st) {
+        $data['sites'][$slug] = $st + ['at' => $now] + ($st['ok'] ? [] : ['last_ok' => $data['sites'][$slug]['last_ok'] ?? null]);
+        if ($st['ok']) {
+            $data['sites'][$slug]['last_ok'] = $now;
+        }
+    }
+} catch (Throwable $e) {
+    $data['errors'][] = 'sites: ' . $e->getMessage();
+}
+
+try {
+    if (empty($data['banks']['USD'])) {
+        throw new RuntimeException('no bank quotes from any source');
+    }
     $data['banks_updated'] = $now;
     // Per-bank history for the "how did this bank's rate move" charts.
     $bankHist = $store->load('bank_history') ?? [];
@@ -115,5 +145,6 @@ foreach ($data['errors'] as $err) {
     fwrite(STDERR, "[$now] $err\n");
 }
 $bankCount = isset($data['banks']['USD']) ? count($data['banks']['USD']) : 0;
-echo "[$now] ok: cbu=" . (isset($data['cbu']) ? count($data['cbu']) : 0) . " currencies, banks(USD)=$bankCount\n";
+$siteOk = count(array_filter($data['sites'], fn($s) => !empty($s['ok'])));
+echo "[$now] ok: cbu=" . (isset($data['cbu']) ? count($data['cbu']) : 0) . " currencies, banks(USD)=$bankCount, bank sites ok=$siteOk/" . count(BankSites::SITES) . "\n";
 exit($data['errors'] ? 1 : 0);

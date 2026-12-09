@@ -5,6 +5,7 @@ require __DIR__ . '/../app/Sources.php';
 require __DIR__ . '/../app/Store.php';
 require __DIR__ . '/../app/View.php';
 require __DIR__ . '/../app/Branches.php';
+require __DIR__ . '/../app/BankSites.php';
 
 $fail = 0;
 function check(bool $ok, string $msg): void { global $fail; echo ($ok ? "ok   " : "FAIL ") . $msg . "\n"; if (!$ok) $fail++; }
@@ -50,6 +51,35 @@ $way = array_values(array_filter($br, fn($b) => $b['name'] === 'Asakabank filial
 check($way && $way[0]['lat'] === 41.31, 'branches: ways use their centre');
 ob_start(); require __DIR__ . '/../app/page.php'; $html = ob_get_clean();
 check(str_contains($html, 'Банки по выгодности') && str_contains($html, 'id="finder"') && substr_count($html, 'class="row"') === 3, 'page renders finder and 3 USD rows');
+
+// Banks' own sites: expected USD buy/sell per fixture (real responses of 2026-12-09, trimmed).
+$siteCbu = ['USD' => 12101.96, 'EUR' => 13153.62, 'RUB' => 145.69, 'GBP' => 15732.55, 'KZT' => 26.33];
+$expect = [
+    'kapitalbank' => [12065, 12155], 'nbu' => [12090, 12170], 'xalq-bank' => [12045, 12140], 'asaka-bank' => [12070, 12130],
+    'ipoteka-bank' => [12045, 12175], 'agrobank' => [12080, 12170], 'hamkorbank' => [12060, 12170], 'ipakyulibank' => [12065, 12160],
+    'invest-finance-bank' => [12090, 12150], 'anor-bank' => [12090, 12150], 'apexbank' => [12050, 12140], 'hayot-bank' => [12080, 12170],
+    'universalbank' => [12080, 12160], 'orient-finans-bank' => [12080, 12180], 'qishloq-qurilish-bank' => [12080, 12175],
+    'turonbank' => [12070, 12180], 'ziraat-bank-uzbekistan' => [12050, 12160], 'aloqabank' => [12050, 12160],
+    'sanoat-qurilish-bank' => [12050, 12170], 'savdogar-bank' => [12050, 12150], 'tenge-bank' => [12050, 12150],
+    'uzkdb-bank' => [12045, 12175], 'asia-alliance-bank' => [12055, 12120], 'trastbank' => [12070, 12170], 'davr-bank' => [12070, 12180],
+];
+foreach ($expect as $slug => [$b, $s]) {
+    $file = glob(__DIR__ . "/fixtures/sites/$slug.*")[0];
+    $q = BankSites::parse($slug, file_get_contents($file), $siteCbu, array_keys($siteCbu), strtotime('2026-12-09 20:00'));
+    check(($q['USD'] ?? null) == ['buy' => $b, 'sell' => $s], "site $slug: USD $b / $s");
+}
+$q = BankSites::parse('kapitalbank', file_get_contents(__DIR__ . '/fixtures/sites/kapitalbank.html'), $siteCbu, array_keys($siteCbu));
+check($q['RUB'] == ['buy' => 118, 'sell' => 143] && $q['KZT'] == ['buy' => 24, 'sell' => 27], 'site text: "118 143" read as two numbers');
+$q = BankSites::parse('savdogar-bank', file_get_contents(__DIR__ . '/fixtures/sites/savdogar-bank.html'), $siteCbu, array_keys($siteCbu));
+check($q['RUB'] == ['buy' => 50, 'sell' => 180], 'site text: CBU column skipped');
+$q = BankSites::parse('xalq-bank', file_get_contents(__DIR__ . '/fixtures/sites/xalq-bank.json'), $siteCbu, array_keys($siteCbu), strtotime('2026-12-09 20:00'));
+check(!isset($q['KZT']), 'site json: quote older than a week ignored');
+$q = BankSites::parse('sanoat-qurilish-bank', file_get_contents(__DIR__ . '/fixtures/sites/sanoat-qurilish-bank.json'), $siteCbu, array_keys($siteCbu));
+check($q['RUB'] === ['buy' => null, 'sell' => 146.0], 'site json: tiyin converted, 0 = not buying');
+check(BankSites::check(12200, 12100, 12101.96) === null && BankSites::check(1210, 1220, 12101.96) === null, 'site quote sanity: buy > sell or far off CBU dropped');
+$m = BankSites::merge(['USD' => ['nbu' => ['name' => 'НБУ', 'buy' => 1.0, 'sell' => 2.0], 'x' => ['name' => 'X', 'buy' => 3.0, 'sell' => 4.0]]],
+    ['nbu' => ['USD' => ['buy' => 12090.0, 'sell' => 12170.0]], 'trastbank' => ['USD' => ['buy' => 12070.0, 'sell' => 12170.0]]]);
+check($m['USD']['nbu']['sell'] === 12170.0 && $m['USD']['nbu']['name'] === 'НБУ' && $m['USD']['x']['sell'] === 4.0 && $m['USD']['trastbank']['name'] === 'Trastbank', 'site merge: replaces, keeps others, adds missing banks');
 
 echo $fail ? "\n$fail failed\n" : "\nall passed\n";
 exit($fail ? 1 : 0);

@@ -1,0 +1,1 @@
+{"data":{"offline":[{"code":"RUB","rate":14569,"buy":0,"sell":14600},{"code":"GBP","rate":1573255,"buy":1540000,"sell":1600000},{"code":"USD","rate":1210196,"buy":1205000,"sell":1217000},{"code":"EUR","rate":1315362,"buy":1310000,"sell":1350000}],"online":[{"code":"USD","buy":12090,"sell":12160}],"atm":[{"code":"USD","buy":11500,"sell":12170}]},"success":true}

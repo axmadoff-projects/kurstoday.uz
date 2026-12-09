@@ -10,6 +10,51 @@ final class Http
         return self::get($url, $config, http_build_query($fields));
     }
 
+    /**
+     * GETs several URLs at once. @param array<string,string> $urls key => url
+     * @return array<string, string|Throwable> key => body, or the error
+     */
+    public static function multiGet(array $urls, array $config, int $timeout = 25): array
+    {
+        $mh = curl_multi_init();
+        $handles = [];
+        foreach ($urls as $key => $url) {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_MAXREDIRS      => 3,
+                CURLOPT_TIMEOUT        => $timeout,
+                CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_USERAGENT      => $config['user_agent'],
+                CURLOPT_ENCODING       => '',
+                CURLOPT_HTTPHEADER     => ['Accept: text/html,application/json;q=0.9,*/*;q=0.8', 'Accept-Language: ru,uz;q=0.9,en;q=0.5'],
+            ]);
+            curl_multi_add_handle($mh, $ch);
+            $handles[$key] = $ch;
+        }
+        do {
+            $status = curl_multi_exec($mh, $running);
+            if ($running) {
+                curl_multi_select($mh, 1.0);
+            }
+        } while ($running && $status === CURLM_OK);
+
+        $out = [];
+        foreach ($handles as $key => $ch) {
+            $body = curl_multi_getcontent($ch);
+            $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            $err = curl_error($ch);
+            $out[$key] = (is_string($body) && $body !== '' && $code >= 200 && $code < 300)
+                ? $body
+                : new RuntimeException("HTTP $code $err " . (is_string($body) ? mb_substr(trim(strip_tags($body)), 0, 80) : ''));
+            curl_multi_remove_handle($mh, $ch);
+            curl_close($ch);
+        }
+        curl_multi_close($mh);
+        return $out;
+    }
+
     public static function get(string $url, array $config, ?string $postBody = null): string
     {
         $ch = curl_init($url);

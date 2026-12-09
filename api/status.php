@@ -20,4 +20,7 @@ echo json_encode([
     'branches_updated' => $b['updated'] ?? null,
     'errors'         => $r['errors'] ?? [],
     'last_errors'    => $r['last_errors'] ?? (object) [],
+    // Per bank: did its own website give rates on the last run (else bank.uz is used).
+    'sites'          => $r['sites'] ?? (object) [],
+    'usd_sources'    => array_map(fn($b) => ($b['src'] ?? 'bank.uz') . ' ' . ($b['buy'] ?? '-') . '/' . ($b['sell'] ?? '-'), $r['banks']['USD'] ?? []),
 ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
