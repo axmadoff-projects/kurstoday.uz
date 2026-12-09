@@ -60,6 +60,11 @@ return [
         'months'      => ['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentyabr','oktyabr','noyabr','dekabr'],
         'banks_count' => 'ta bank',
         'cbu_on'      => 'MB kursi',
+        'stat_banks'  => 'bank solishtirildi',
+        'stat_sell'   => 'eng arzon sotish',
+        'stat_buy'    => 'eng qimmat sotib olish',
+        'share'       => 'Havolani nusxalash',
+        'copied'      => 'Havola nusxalandi',
     ],
     'ru' => [
         'html_lang'   => 'ru',
@@ -119,5 +124,10 @@ return [
         'months'      => ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'],
         'banks_count' => 'банков',
         'cbu_on'      => 'Курс ЦБ',
+        'stat_banks'  => 'банков в сравнении',
+        'stat_sell'   => 'дешевле всего купить',
+        'stat_buy'    => 'дороже всего продать',
+        'share'       => 'Скопировать ссылку',
+        'copied'      => 'Ссылка скопирована',
     ],
 ];

@@ -87,20 +87,37 @@ final class View
         return array_values(array_filter($this->config['currencies'], fn($c) => !empty($this->data['banks'][$c])));
     }
 
-    /** @return list<array{slug:string, name:string, buy:?float, sell:?float}> */
+    /**
+     * Bank quotes for one currency. Implausible rows are dropped: a bank does not sell
+     * noticeably below the CBU rate or buy noticeably above it, so such a quote is a source error
+     * (e.g. a euro price copied from the dollar row).
+     * @return list<array{slug:string, name:string, buy:?float, sell:?float}>
+     */
     public function banks(string $ccy): array
     {
-        // JSON round-trip turns 12070.0 into int 12070: normalise to float.
+        $cbu = $this->cbu()[$ccy] ?? null;
+        $ref = $cbu ? $cbu['rate'] / max(1, $cbu['nominal']) : null;
+        $tol = $this->config['outlier_tolerance'] ?? 0.03;
         $out = [];
         foreach ($this->data['banks'][$ccy] ?? [] as $slug => $b) {
-            $out[] = [
-                'slug' => (string) $slug,
-                'name' => (string) $b['name'],
-                'buy'  => isset($b['buy']) ? (float) $b['buy'] : null,
-                'sell' => isset($b['sell']) ? (float) $b['sell'] : null,
-            ];
+            // JSON round-trip turns 12070.0 into int 12070: normalise to float.
+            $buy  = isset($b['buy']) ? (float) $b['buy'] : null;
+            $sell = isset($b['sell']) ? (float) $b['sell'] : null;
+            if ($ref && (($sell !== null && $sell < $ref * (1 - $tol)) || ($buy !== null && $buy > $ref * (1 + $tol)))) {
+                continue;
+            }
+            $out[] = ['slug' => (string) $slug, 'name' => (string) $b['name'], 'buy' => $buy, 'sell' => $sell];
         }
         return $out;
+    }
+
+    /** Best quotes for one currency: lowest sell, highest buy. */
+    public function bestOf(string $ccy): array
+    {
+        $rows = $this->banks($ccy);
+        $sells = array_filter(array_column($rows, 'sell'), fn($v) => $v !== null);
+        $buys  = array_filter(array_column($rows, 'buy'), fn($v) => $v !== null);
+        return ['sell' => $sells ? min($sells) : null, 'buy' => $buys ? max($buys) : null];
     }
 
     /** Banks sorted for the default view (buying currency): cheapest seller first. */
@@ -140,7 +157,7 @@ final class View
         }
         $keys = ['col_bank', 'want_buy', 'want_sell', 'you_pay', 'you_get', 'rate_at', 'save_vs_worst', 'best_badge', 'fair_badge',
                  'no_quote', 'no_results', 'show_all', 'show_less', 'sum', 'col_buy', 'col_sell', 'col_spread',
-                 'col_total', 'buy_hint', 'sell_hint', 'spread_hint', 'cbu_on'];
+                 'col_total', 'buy_hint', 'sell_hint', 'spread_hint', 'cbu_on', 'copied', 'share'];
         return json_encode([
             'lang'   => $this->lang,
             'banks'  => $banks,

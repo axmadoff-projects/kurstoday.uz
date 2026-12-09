@@ -28,6 +28,21 @@
     var ini = words.length > 1 ? words[0][0] + words[1][0] : (words[0] || '?').slice(0, 2);
     return '<span class="ava" style="background:' + PALETTE[h % PALETTE.length] + '">' + esc(ini.toUpperCase()) + '</span>';
   }
+  var REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Animate a number inside el from its previous value to `to`, formatted by f.
+  function countTo(el, to, f) {
+    if (!el) return;
+    var from = el._v == null ? to : el._v;
+    el._v = to;
+    if (REDUCED || from === to || to == null || !isFinite(to) || !isFinite(from)) { el.textContent = f(to); return; }
+    var t0 = performance.now(), dur = 600;
+    cancelAnimationFrame(el._raf);
+    (function step(now) {
+      var k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = f(from + (to - from) * e);
+      if (k < 1) el._raf = requestAnimationFrame(step);
+    })(t0);
+  }
   function radio(group, btn) {
     group.querySelectorAll('[role="radio"]').forEach(function (b) { b.setAttribute('aria-checked', b === btn ? 'true' : 'false'); });
   }
@@ -70,14 +85,18 @@
       .sort(function (a, b) { return better(keyOf(a), keyOf(b)); });
     var top = byBest[0];
     var tops = byBest.filter(function (b) { return keyOf(b) === st.best; });
-    $('f-bank').textContent = top ? top.name + (tops.length > 1 ? ' +' + (tops.length - 1) : '') : '—';
+    var name = top ? top.name + (tops.length > 1 ? ' +' + (tops.length - 1) : '') : '—';
+    if ($('f-bank').textContent !== name) {
+      $('f-bank').textContent = name;
+      var res = $('f-bank').parentNode; res.classList.remove('flash'); void res.offsetWidth; res.classList.add('flash');
+    }
     $('f-total-label').textContent = S.mode === 'buy' ? T.you_pay : T.you_get;
-    $('f-total').textContent = top ? money(S.amount * st.best, 'UZS') : '—';
+    if (top) countTo($('f-total'), S.amount * st.best, function (v) { return money(Math.round(v), 'UZS'); }); else $('f-total').textContent = '—';
     $('f-rate').textContent = top ? T.rate_at + ' ' + rate(st.best) + ' ' + T.sum + ' · ' + T.cbu_on + ' ' + rate(D.cbu[S.ccy] && D.cbu[S.ccy].r) : '';
     var save = top ? Math.abs(st.worst - st.best) * S.amount : 0;
     $('f-save').hidden = !(save > 0);
     $('f-save').textContent = tr(T.save_vs_worst, { x: money(save, 'UZS') });
-    var alt = byBest.filter(function (b) { return keyOf(b) !== st.best; }).slice(0, 3);
+    var alt = byBest.filter(function (b) { return keyOf(b) !== st.best; }).slice(0, 2);
     $('f-alt').innerHTML = alt.map(function (b, i) {
       return '<li><span><em>' + (tops.length + i + 1) + '</em>' + esc(b.name) + '</span><b>' + money(S.amount * keyOf(b), 'UZS') + '</b></li>';
     }).join('');
@@ -105,7 +124,7 @@
       var cell = function (v, col) {
         return '<span class="num' + (col === keyCol ? ' is-key' + (isTop ? ' is-top' : '') : ' not-key') + '">' + (v == null ? '<span class="muted">' + esc(T.no_quote) + '</span>' : rate(v)) + '</span>';
       };
-      return '<div class="row' + (isTop ? ' row--top' : '') + (k == null ? ' row--dim' : '') + '">' +
+      return '<div class="row' + (isTop ? ' row--top' : '') + (k == null ? ' row--dim' : '') + '" data-key="' + esc(b.name) + '">' +
         '<span class="row__rank">' + rank + '</span>' +
         '<span class="row__bank">' + avatar(b.name) + '<span>' + esc(b.name) +
           (isTop ? '<span class="tag tag--best">' + esc(T.best_badge) + '</span>' : '') +
@@ -115,7 +134,23 @@
         '<span class="row__total">' + (total == null ? '—' : '<b>' + fmt(total, 0) + '</b>' + (diff > 0 ? '<small>' + (S.mode === 'buy' ? '+' : '−') + fmt(diff, 0) + '</small>' : '')) + '</span>' +
         '</div>';
     }).join('');
+    // FLIP: remember where each bank row was, swap the markup, then slide rows from old to new place.
+    var before = {};
+    box.querySelectorAll('.row[data-key]').forEach(function (r) { before[r.dataset.key] = r.getBoundingClientRect().top; });
     box.innerHTML = head + (html || '<div class="empty">' + esc(T.no_results) + '</div>');
+    if (!REDUCED) {
+      box.querySelectorAll('.row[data-key]').forEach(function (r, i) {
+        var old = before[r.dataset.key];
+        if (old == null) { r.style.animationDelay = Math.min(i, 12) * 25 + 'ms'; r.classList.add('enter'); return; }
+        var dy = old - r.getBoundingClientRect().top;
+        if (!dy) return;
+        r.style.transform = 'translateY(' + dy + 'px)';
+        r.style.transition = 'none';
+        requestAnimationFrame(function () { requestAnimationFrame(function () {
+          r.style.transition = 'transform .5s cubic-bezier(.2,.8,.2,1)'; r.style.transform = '';
+        }); });
+      });
+    }
     var more = $('b-more');
     more.hidden = !!q || rows.length <= LIMIT;
     more.textContent = S.all ? T.show_less : tr(T.show_all, { n: rows.length });
@@ -131,20 +166,47 @@
   }
 
   // ---------- events ----------
-  var finder = $('finder');
-  if (finder) {
-    var seg = finder.querySelector('.seg');
-    seg.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-mode]'); if (!b) return;
-      radio(seg, b); S.mode = b.dataset.mode; render();
+  // Every buy/sell switch, currency picker and amount field on the page shows the same state.
+  function syncControls(except) {
+    document.querySelectorAll('.js-mode').forEach(function (g) {
+      g.dataset.mode = S.mode;
+      radio(g, g.querySelector('[data-mode="' + S.mode + '"]'));
     });
-    var chips = finder.querySelector('.chips');
-    chips.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-ccy]'); if (!b) return;
-      radio(chips, b); S.ccy = b.dataset.ccy; render();
+    document.querySelectorAll('.js-ccy').forEach(function (g) {
+      var b = g.querySelector('[data-ccy="' + S.ccy + '"]'); if (b) radio(g, b);
     });
-    $('f-amount').addEventListener('input', function () { S.amount = parseAmount(this.value); render(); });
+    document.querySelectorAll('.js-amount').forEach(function (i) {
+      if (i !== except && parseAmount(i.value) !== S.amount) i.value = String(S.amount).replace('.', ',');
+    });
   }
+  function update(except) { syncControls(except); render(); saveHash(); }
+  document.addEventListener('click', function (e) {
+    var m = e.target.closest('.js-mode [data-mode]');
+    if (m) { S.mode = m.dataset.mode; update(); return; }
+    var c = e.target.closest('.js-ccy [data-ccy]');
+    if (c) { S.ccy = c.dataset.ccy; update(); }
+  });
+  document.querySelectorAll('.js-amount').forEach(function (i) {
+    i.addEventListener('input', function () { S.amount = parseAmount(this.value); update(this); });
+  });
+
+  // State in the address (#USD-sell-500), so a link opens the same view.
+  function saveHash() {
+    var h = '#' + S.ccy + '-' + S.mode + '-' + S.amount;
+    if (location.hash !== h && history.replaceState) history.replaceState(null, '', h);
+  }
+  (function readHash() {
+    var m = /^#([A-Z]{3})-(buy|sell)-([\d.]+)$/.exec(location.hash);
+    if (!m || ccys.indexOf(m[1]) === -1) return;
+    S.ccy = m[1]; S.mode = m[2]; S.amount = parseFloat(m[3]) || S.amount;
+  })();
+  var share = $('b-share');
+  if (share) share.addEventListener('click', function () {
+    saveHash();
+    var label = share.querySelector('span'), old = label.textContent;
+    var done = function () { share.classList.add('is-done'); label.textContent = T.copied; setTimeout(function () { share.classList.remove('is-done'); label.textContent = old; }, 1800); };
+    if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(done, done); else done();
+  });
   var pills = document.querySelector('.pills');
   if (pills) pills.addEventListener('click', function (e) {
     var b = e.target.closest('[data-sort]'); if (!b) return;
@@ -165,7 +227,7 @@
     var a = parseAmount($('c-amount').value), from = $('c-from').value, to = $('c-to').value;
     var r = function (c) { return c === 'UZS' ? 1 : (D.cbu[c] && D.cbu[c].r); };
     var cbu = r(from) && r(to) ? a * r(from) / r(to) : null;
-    $('c-cbu').textContent = cbu == null ? '—' : money(cbu, to);
+    if (cbu == null) $('c-cbu').textContent = '—'; else countTo($('c-cbu'), cbu, function (v) { return money(v, to); });
     $('c-cbu-rate').textContent = from === to ? '' : '1 ' + (from === 'UZS' ? to : from) + ' = ' + rate(r(from === 'UZS' ? to : from)) + ' ' + T.sum;
     var best = null, note = '';
     if (from === to) { best = a; }
@@ -175,7 +237,7 @@
       var s1 = bestRate(from, 'buy'), s2 = bestRate(to, 'sell');
       if (s1 && s2) { best = a * s1.v / s2.v; note = s1.name + ' → ' + s2.name; }
     }
-    $('c-best').textContent = best == null ? '—' : money(best, to);
+    if (best == null) $('c-best').textContent = '—'; else countTo($('c-best'), best, function (v) { return money(v, to); });
     $('c-best-bank').textContent = note;
   }
   if ($('c-amount')) {
@@ -183,6 +245,7 @@
     $('c-swap').addEventListener('click', function () {
       var f = $('c-from'), t = $('c-to'), fv = f.value, tv = t.value;
       if (f.querySelector('option[value="' + tv + '"]') && t.querySelector('option[value="' + fv + '"]')) { f.value = tv; t.value = fv; convert(); }
+      this.classList.toggle('spin');
     });
   }
 
@@ -209,7 +272,7 @@
     if (pts.length < 2) { svg.style.display = 'none'; return; }
     var xy = pathFor(pts, 100, 28, 2);
     var up = pts[pts.length - 1].v >= pts[0].v;
-    svg.innerHTML = '<polyline fill="none" stroke="' + (up ? '#0e9f55' : '#d9443a') + '" stroke-width="2" vector-effect="non-scaling-stroke" points="' + xy.map(function (p) { return p.join(','); }).join(' ') + '"/>';
+    svg.innerHTML = '<polyline pathLength="1" fill="none" stroke="' + (up ? '#0e9f55' : '#d9443a') + '" stroke-width="2" vector-effect="non-scaling-stroke" points="' + xy.map(function (p) { return p.join(','); }).join(' ') + '"/>';
   });
 
   function drawChart(code) {
@@ -226,8 +289,9 @@
     svg.innerHTML =
       '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1652f0" stop-opacity=".22"/><stop offset="1" stop-color="#1652f0" stop-opacity="0"/></linearGradient></defs>' +
       [0.25, 0.5, 0.75].map(function (f) { return '<line x1="0" x2="' + W + '" y1="' + Hh * f + '" y2="' + Hh * f + '" stroke="#e4e9f2" stroke-dasharray="4 6" vector-effect="non-scaling-stroke"/>'; }).join('') +
-      '<polygon fill="url(#g)" points="' + area + '"/>' +
-      '<polyline fill="none" stroke="#1652f0" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="' + line + '"/>' +
+      '<polygon class="area" fill="url(#g)" points="' + area + '"/>' +
+      '<polyline class="line" pathLength="1" fill="none" stroke="#1652f0" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="' + line + '"/>' +
+      '<circle class="end" cx="' + xy[xy.length - 1][0] + '" cy="' + xy[xy.length - 1][1] + '" r="5" fill="#1652f0" stroke="#fff" stroke-width="2"/>' +
       '<line id="ch-cursor" y1="0" y2="' + Hh + '" stroke="#0e1a33" stroke-opacity=".25" vector-effect="non-scaling-stroke" visibility="hidden"/>';
     var last = pts[pts.length - 1];
     $('ch-val').textContent = rate(last.v) + ' ' + T.sum;
@@ -251,6 +315,22 @@
     drawChart('USD');
   }
 
+  // Reveal blocks as they scroll into view; count up the hero numbers once.
+  if ('IntersectionObserver' in window && !REDUCED) {
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, { threshold: 0.12 });
+    document.querySelectorAll('.reveal').forEach(function (el) { io.observe(el); });
+  } else {
+    document.querySelectorAll('.reveal').forEach(function (el) { el.classList.add('in'); });
+  }
+  document.querySelectorAll('[data-count]').forEach(function (el) {
+    var to = parseFloat(el.dataset.count); if (!to) return;
+    el._v = 0; el.textContent = '0';
+    countTo(el, to, function (v) { return to >= 100 ? fmt(Math.round(v), 0) : fmt(v, to % 1 ? 2 : 0); });
+  });
+
+  syncControls();
   render();
   convert();
 })();

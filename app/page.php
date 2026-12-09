@@ -49,6 +49,21 @@ $initial = $view->banksBySell($first);
       <a href="/ru/" <?= $view->lang === 'ru' ? 'aria-current="page"' : '' ?> hreflang="ru">Рус</a>
     </nav>
   </div>
+  <?php if ($cbu): ?>
+  <div class="marquee" aria-label="<?= $view->e($t['cbu_title']) ?>">
+    <div class="marquee__track">
+      <?php for ($k = 0; $k < 2; $k++): ?>
+      <ul <?= $k ? 'aria-hidden="true"' : '' ?>>
+        <li class="marquee__lbl"><?= $view->e($t['cbu_on']) ?> · <?= $view->e($view->dateLong($today)) ?></li>
+        <?php foreach ($view->config['cbu_cards'] as $code): if (!isset($cbu[$code])) continue; $c = $cbu[$code]; ?>
+        <li><span class="ticker__code"><?= $flags[$code] ?? '' ?> <?= $code ?></span> <b><?= $view->num($c['rate'], 2) ?></b>
+          <span class="<?= $c['diff'] > 0 ? 'up' : ($c['diff'] < 0 ? 'down' : 'flat') ?>"><?= $c['diff'] > 0 ? '▲' : ($c['diff'] < 0 ? '▼' : '•') ?> <?= $view->num(abs($c['diff']), 2) ?></span></li>
+        <?php endforeach; ?>
+      </ul>
+      <?php endfor; ?>
+    </div>
+  </div>
+  <?php endif; ?>
 </header>
 
 <main>
@@ -58,14 +73,12 @@ $initial = $view->banksBySell($first);
         <p class="eyebrow"><span class="dot"></span><?= $view->e($t['updated']) ?> <?= $view->e($view->time($view->data['checked'] ?? null)) ?></p>
         <h1><?= $view->e($t['h1']) ?></h1>
         <p class="lead"><?= $view->e($view->tr('lead', ['n' => $nBanks])) ?></p>
-        <?php if ($cbu): ?>
-        <ul class="ticker" aria-label="<?= $view->e($t['cbu_title']) ?>">
-          <?php foreach (['USD', 'EUR', 'RUB'] as $code): if (!isset($cbu[$code])) continue; $c = $cbu[$code]; ?>
-          <li><span class="ticker__code"><?= $code ?></span> <b><?= $view->num($c['rate'], 2) ?></b>
-            <span class="<?= $c['diff'] > 0 ? 'up' : ($c['diff'] < 0 ? 'down' : 'flat') ?>"><?= $c['diff'] > 0 ? '+' : '' ?><?= $view->num($c['diff'], 2) ?></span></li>
-          <?php endforeach; ?>
+        <?php if ($ccys): $usd = $view->bestOf($first); ?>
+        <ul class="stats">
+          <li><b data-count="<?= $nBanks ?>"><?= $nBanks ?></b><span><?= $view->e($t['stat_banks']) ?></span></li>
+          <li><b data-count="<?= $usd['sell'] ?? 0 ?>"><?= $view->rate((float) ($usd['sell'] ?? 0)) ?></b><span><?= $view->e($t['stat_sell']) ?> <?= $first ?></span></li>
+          <li><b data-count="<?= $usd['buy'] ?? 0 ?>"><?= $view->rate((float) ($usd['buy'] ?? 0)) ?></b><span><?= $view->e($t['stat_buy']) ?> <?= $first ?></span></li>
         </ul>
-        <p class="ticker__note"><?= $view->e($t['cbu_on']) ?> · <?= $view->e($view->dateLong($today)) ?></p>
         <?php endif; ?>
         <?php if (!$view->data): ?>
           <p class="notice"><?= $view->e($t['no_data']) ?></p>
@@ -75,15 +88,16 @@ $initial = $view->banksBySell($first);
       </div>
 
       <?php if ($ccys): ?>
-      <div class="finder" id="finder">
-        <div class="seg" role="radiogroup">
+      <div class="finder" id="finder"><span class="finder__glow" aria-hidden="true"></span>
+        <div class="seg js-mode" role="radiogroup">
+          <span class="seg__thumb" aria-hidden="true"></span>
           <button type="button" role="radio" aria-checked="true" data-mode="buy"><?= $view->e($t['want_buy']) ?></button>
           <button type="button" role="radio" aria-checked="false" data-mode="sell"><?= $view->e($t['want_sell']) ?></button>
         </div>
         <div class="finder__input">
           <label class="sr" for="f-amount"><?= $view->e($t['amount']) ?></label>
-          <input id="f-amount" type="text" inputmode="decimal" autocomplete="off" value="100">
-          <div class="chips" role="radiogroup" aria-label="<?= $view->e($t['currency']) ?>">
+          <input id="f-amount" class="js-amount" type="text" inputmode="decimal" autocomplete="off" value="100">
+          <div class="chips js-ccy" role="radiogroup" aria-label="<?= $view->e($t['currency']) ?>">
             <?php foreach ($ccys as $i => $ccy): ?>
               <button type="button" role="radio" aria-checked="<?= $i === 0 ? 'true' : 'false' ?>" data-ccy="<?= $ccy ?>"><?= $ccy ?></button>
             <?php endforeach; ?>
@@ -109,6 +123,25 @@ $initial = $view->banksBySell($first);
         <h2 id="banks-h"><?= $view->e($t['banks_title']) ?></h2>
         <p class="block__sub" id="b-sub"><?= $view->e($first) ?> · <?= $view->e($t['want_buy']) ?></p>
       </div>
+      <button type="button" class="share" id="b-share">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 12l4-4M7 9l-2 2a3 3 0 004 4l2-2M13 11l2-2a3 3 0 00-4-4L9 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span><?= $view->e($t['share']) ?></span></button>
+    </div>
+    <div class="toolbar reveal">
+      <div class="seg seg--sm js-mode" role="radiogroup">
+        <span class="seg__thumb" aria-hidden="true"></span>
+        <button type="button" role="radio" aria-checked="true" data-mode="buy"><?= $view->e($t['want_buy']) ?></button>
+        <button type="button" role="radio" aria-checked="false" data-mode="sell"><?= $view->e($t['want_sell']) ?></button>
+      </div>
+      <div class="chips chips--bar js-ccy" role="radiogroup" aria-label="<?= $view->e($t['currency']) ?>">
+        <?php foreach ($ccys as $i => $ccy): ?>
+          <button type="button" role="radio" aria-checked="<?= $i === 0 ? 'true' : 'false' ?>" data-ccy="<?= $ccy ?>"><?= $flags[$ccy] ?? '' ?> <?= $ccy ?></button>
+        <?php endforeach; ?>
+      </div>
+      <label class="amount"><span><?= $view->e($t['amount']) ?></span>
+        <input class="js-amount" type="text" inputmode="decimal" autocomplete="off" value="100"></label>
+    </div>
+    <div class="toolbar toolbar--2 reveal">
       <div class="tools">
         <div class="pills" role="radiogroup">
           <button type="button" role="radio" aria-checked="true" data-sort="best"><?= $view->e($t['filter_best']) ?></button>
@@ -121,7 +154,7 @@ $initial = $view->banksBySell($first);
       </div>
     </div>
 
-    <div class="list" id="b-list">
+    <div class="list reveal" id="b-list">
       <div class="list__head">
         <span>#</span><span><?= $view->e($t['col_bank']) ?></span>
         <span class="num" title="<?= $view->e($t['buy_hint']) ?>"><?= $view->e($t['col_buy']) ?></span>
@@ -149,7 +182,7 @@ $initial = $view->banksBySell($first);
         <h2 id="conv-h"><?= $view->e($t['conv_title']) ?></h2>
         <p class="block__sub"><?= $view->e($t['conv_lead']) ?></p>
       </div>
-      <div class="conv__box">
+      <div class="conv__box reveal">
         <div class="conv__row">
           <label class="field"><span><?= $view->e($t['from']) ?></span>
             <span class="field__in"><input id="c-amount" type="text" inputmode="decimal" value="1000" autocomplete="off">
@@ -180,7 +213,7 @@ $initial = $view->banksBySell($first);
       </div>
     </div>
     <div class="cbu">
-      <div class="cbu__cards" role="radiogroup">
+      <div class="cbu__cards reveal" role="radiogroup">
         <?php foreach ($view->config['cbu_cards'] as $i => $code): if (!isset($cbu[$code])) continue; $c = $cbu[$code]; ?>
         <button type="button" class="ccard" role="radio" aria-checked="<?= $i === 0 ? 'true' : 'false' ?>" data-code="<?= $code ?>">
           <span class="ccard__top"><span class="ccard__flag"><?= $flags[$code] ?? '' ?></span> <?= $c['nominal'] > 1 ? $c['nominal'] . ' ' : '' ?><?= $code ?></span>
@@ -190,7 +223,7 @@ $initial = $view->banksBySell($first);
         </button>
         <?php endforeach; ?>
       </div>
-      <figure class="chart">
+      <figure class="chart reveal">
         <figcaption><span id="ch-title"><?= $view->e($t['chart_30']) ?> · USD</span> <b id="ch-val"></b></figcaption>
         <svg id="chart" viewBox="0 0 600 220" preserveAspectRatio="none" role="img" aria-label="<?= $view->e($t['chart_30']) ?>"></svg>
         <div class="chart__axis" id="ch-axis"></div>

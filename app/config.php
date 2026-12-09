@@ -19,6 +19,8 @@ return [
     'history_backfill' => 8,
     'http_timeout' => 20,
     'user_agent'   => 'Mozilla/5.0 (compatible; KursTodayBot/1.0; +https://kurstoday.uz)',
+    // Drop a bank quote that sells below / buys above the CBU rate by more than this share (source errors).
+    'outlier_tolerance' => 0.03,
     // Data older than this (seconds) is shown with a "stale" warning.
     'stale_after'  => 6 * 3600,
 ];
