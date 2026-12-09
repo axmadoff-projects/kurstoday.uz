@@ -10,7 +10,7 @@
   // ---------- helpers ----------
   function fmt(v, dec) {
     if (v == null || !isFinite(v)) return '—';
-    return new Intl.NumberFormat('ru-RU', { minimumFractionDigits: dec || 0, maximumFractionDigits: dec || 0 }).format(v).replace(/ /g, ' ');
+    return new Intl.NumberFormat('ru-RU', { minimumFractionDigits: dec || 0, maximumFractionDigits: dec || 0 }).format(v).replace(/[  ]/g, ' ');
   }
   function rate(v) { return v == null ? '—' : fmt(v, v % 1 ? 2 : 0); }
   function money(v, code) {
@@ -99,10 +99,21 @@
     }
     $('f-total-label').textContent = S.unit === 'uzs' ? (S.mode === 'buy' ? T.you_receive : T.you_need) : (S.mode === 'buy' ? T.you_pay : T.you_get);
     if (top) countTo($('f-total'), tot(st.best), totFmt); else $('f-total').textContent = '—';
+    $('finder').classList.toggle('is-sell', S.mode === 'sell');
     $('f-rate').textContent = top ? T.rate_at + ' ' + rate(st.best) + ' ' + T.sum + ' · ' + T.cbu_on + ' ' + rate(D.cbu[S.ccy] && D.cbu[S.ccy].r) : '';
     var save = top ? Math.abs(tot(st.worst) - tot(st.best)) : 0;
     $('f-save').hidden = !(save > 0.004);
-    $('f-save').textContent = tr(T.save_vs_worst, { x: totFmt(save) });
+    $('f-save').textContent = tr(T.save_short, { x: totFmt(save) });
+    $('f-save').title = tr(T.save_vs_worst, { x: totFmt(save) });
+    // Quick amounts: typical sums for the chosen unit.
+    var qv = S.unit === 'uzs' ? [1e6, 5e6, 10e6, 50e6] : [100, 500, 1000, 5000];
+    var qk = S.unit + S.ccy + S.amount;
+    if ($('f-quick') && $('f-quick')._k !== qk) {
+      $('f-quick')._k = qk;
+      $('f-quick').innerHTML = '<span>' + esc(T.quick) + '</span>' + qv.map(function (v) {
+        return '<button type="button" data-amt="' + v + '"' + (v === S.amount ? ' aria-pressed="true"' : '') + '>' + fmt(v, 0) + (S.unit === 'uzs' ? '' : ' ' + esc(S.ccy)) + '</button>';
+      }).join('');
+    }
     // Next banks after the winner; banks with the same best rate come first and are marked.
     var alt = byBest.slice(1, 4);
     // Wider gaps between digit groups: "1 213 000" instead of a tight "1213000".
@@ -115,15 +126,13 @@
       // buy: you pay more (or, counting in sums, get less currency); sell: you get less (or need more currency)
       var word = S.unit === 'uzs' ? (S.mode === 'buy' ? T.alt_less : T.alt_more) : (S.mode === 'buy' ? T.alt_dearer : T.alt_less);
       var close = range > 0 ? Math.max(6, Math.round(100 - d / range * 100)) : 100;
-      return '<li class="alt' + (tie ? ' tie' : '') + '" style="--d:' + (i * 90) + 'ms;--w:' + close + '%">' +
-        '<div class="alt__top"><em class="alt__rank r' + (i + 2) + '">' + (i + 2) + '</em>' + avatar(b.name) +
-          '<strong class="alt__name">' + esc(b.name) + '</strong>' +
-          (b.site ? '<span class="alt__src" title="' + esc(T.src_site_t) + '"></span>' : '') + '</div>' +
-        '<b class="alt__total">' + spaced(totFmt(tot(k))) + '</b>' +
-        '<div class="alt__meta"><span>1 ' + esc(S.ccy) + ' = ' + spaced(rate(k)) + ' ' + esc(T.sum) + '</span>' +
-          (tie ? '<span class="alt__tag alt__tag--tie">' + esc(T.same_rate) + '</span>'
-               : '<span class="alt__tag">' + spaced(tr(word, { x: totFmt(d) })) + '</span>') + '</div>' +
-        '<span class="alt__bar" aria-hidden="true"><span></span></span></li>';
+      return '<li class="alt' + (tie ? ' tie' : '') + '" style="--d:' + (i * 80) + 'ms;--w:' + close + '%">' +
+        '<em class="alt__rank">' + (i + 2) + '</em>' +
+        '<span class="alt__who"><strong class="alt__name">' + esc(b.name) + '</strong>' +
+          (b.site ? '<span class="alt__src" title="' + esc(T.src_site_t) + '"></span>' : '') +
+          '<span class="alt__bar" aria-hidden="true"><span></span></span></span>' +
+        '<span class="alt__rate">' + spaced(rate(k)) + '</span>' +
+        '<span class="alt__tag' + (tie ? ' alt__tag--tie' : '') + '">' + (tie ? esc(T.same_rate) : spaced(tr(word, { x: totFmt(d) }))) + '</span></li>';
     }).join('');
   }
 
@@ -275,6 +284,10 @@
   if (pills) pills.addEventListener('click', function (e) {
     var b = e.target.closest('[data-sort]'); if (!b) return;
     radio(pills, b); S.sort = b.dataset.sort; render();
+  });
+  if ($('f-quick')) $('f-quick').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-amt]'); if (!btn) return;
+    var inp = $('f-amount'); inp.value = btn.dataset.amt; inp.dispatchEvent(new Event('input', { bubbles: true }));
   });
   if ($('b-search')) $('b-search').addEventListener('input', function () { S.q = this.value; render(); });
   if ($('b-more')) $('b-more').addEventListener('click', function () { S.all = !S.all; render(); });

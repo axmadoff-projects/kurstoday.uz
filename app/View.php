@@ -34,7 +34,7 @@ final class View
             return '—';
         }
         // Narrow no-break space as thousands separator.
-        return number_format($v, $dec, ',', "\u{202F}");
+        return number_format($v, $dec, ',', "\u{00A0}");
     }
 
     public function rate(float $v): string
@@ -170,7 +170,7 @@ final class View
         foreach ($this->config['cbu_cards'] as $code) {
             $hist[$code] = array_map(fn($d) => $this->history[$d][$code] ?? null, $dates);
         }
-        $keys = ['col_bank', 'want_buy', 'want_sell', 'you_pay', 'you_get', 'rate_at', 'save_vs_worst', 'best_badge', 'fair_badge',
+        $keys = ['col_bank', 'want_buy', 'want_sell', 'you_pay', 'you_get', 'rate_at', 'save_vs_worst', 'save_short', 'quick', 'best_badge', 'fair_badge',
                  'no_quote', 'src_site', 'src_site_t', 'src_agg_t', 'alt_dearer', 'alt_less', 'alt_more', 'no_results', 'show_all', 'show_less', 'sum', 'col_buy', 'col_sell', 'col_spread',
                  'col_total', 'buy_hint', 'sell_hint', 'spread_hint', 'cbu_on', 'copied', 'share', 'same_rate', 'next_upd', 'you_receive', 'you_need', 'ai_s_tie1', 'ai_badge', 'ai_title', 'ai_lead', 'ai_t_sum', 'ai_t_spread', 'ai_t_trend', 'ai_t_rank', 'ai_t_gap', 'ai_gauge', 'ai_g_low', 'ai_g_mid', 'ai_g_high', 'ai_trend_lead', 'ai_rank_lead', 'ai_gap_lead', 'ai_best_n', 'ai_s_best', 'ai_s_tie', 'ai_s_gap', 'ai_s_avg', 'ai_s_week', 'ai_s_streak', 'ai_s_range', 'ai_s_leader', 'ai_m_buy', 'ai_m_sell', 'ai_up', 'ai_down', 'ai_flat', 'ai_grow', 'ai_fall', 'ai_dearer', 'ai_cheaper', 'ai_buy_hi', 'ai_buy_lo', 'ai_7d', 'ai_30d', 'ccy_names', 'sp_per', 'sp_of', 'sp_cbu', 'hist_title', 'hist_day', 'hist_week', 'hist_month', 'hist_quarter', 'hist_year', 'hist_minmax', 'hist_changes_l', 'hist_cbu', 'hist_since', 'near_title', 'near_from_me', 'near_from_center', 'near_show', 'near_all', 'map_only', 'map_all', 'map_locate', 'col_spread', 'hist_changes', 'hist_empty', 'hist_loading', 'map_route', 'map_km', 'map_denied', 'map_near'];
         return json_encode([

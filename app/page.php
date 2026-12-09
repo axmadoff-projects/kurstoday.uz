@@ -81,7 +81,6 @@ $initial = $view->banksBySell($first);
 
 <main>
   <section class="hero">
-    <div class="hero__fx" aria-hidden="true"><?php foreach (['$', '€', '₽', '£', '₸', '¥', '$', '€', '₽', '£'] as $i => $g): ?><span style="--i:<?= $i ?>"><?= $g ?></span><?php endforeach; ?></div>
     <div class="wrap hero__in">
       <div class="hero__head">
         <p class="eyebrow"><span class="dot"></span><?= $view->e($t['updated']) ?> <?= $view->e($view->time($view->data['checked'] ?? null)) ?><span class="js-next"></span></p>
@@ -121,18 +120,20 @@ $initial = $view->banksBySell($first);
               <?php endforeach; ?>
             </div>
           </div>
-        </div>
-        <div class="term__link" aria-hidden="true">
-          <svg viewBox="0 0 48 48"><path class="tl1" d="M8 18h28l-6-6"/><path class="tl2" d="M40 30H12l6 6"/></svg>
+          <div class="quick" id="f-quick" aria-label="<?= $view->e($t['quick']) ?>"></div>
         </div>
         <div class="finder__result term__out" aria-live="polite">
-          <p class="finder__label"><?= $view->e($t['best_place']) ?></p>
-          <p class="finder__bank" id="f-bank"><?= $view->e($initial[0]['name'] ?? '—') ?></p>
-          <p class="finder__total"><span id="f-total-label"><?= $view->e($t['you_pay']) ?></span> <b id="f-total">—</b></p>
-          <p class="finder__rate" id="f-rate"></p>
-          <p class="finder__save" id="f-save" hidden></p>
+          <div class="win">
+            <div class="win__head">
+              <p class="finder__label"><span class="win__no">1</span><?= $view->e($t['best_place']) ?></p>
+              <p class="finder__save" id="f-save" hidden></p>
+            </div>
+            <p class="finder__bank" id="f-bank"><?= $view->e($initial[0]['name'] ?? '—') ?></p>
+            <p class="finder__total"><span id="f-total-label"><?= $view->e($t['you_pay']) ?></span> <b id="f-total">—</b></p>
+            <p class="finder__rate" id="f-rate"></p>
+          </div>
+          <ol class="finder__alt term__alt" id="f-alt"></ol>
         </div>
-        <ol class="finder__alt term__alt" id="f-alt"></ol>
       </div>
       <?php endif; ?>
     </div>
