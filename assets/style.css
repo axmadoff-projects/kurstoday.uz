@@ -43,9 +43,9 @@ h2 { font-size: clamp(24px, 3vw, 32px); font-weight: 800; }
 @keyframes sweep { 0%, 30% { left: -30%; } 100% { left: 130%; } }
 .top__in, .marquee { position: relative; z-index: 1; }
 .top__in { display: flex; align-items: center; gap: 20px; height: 66px; }
-.kt-logo { display: inline-flex; align-items: center; gap: 9px; flex: none; text-decoration: none; }
-.kt-mark { height: 34px; width: 34px; display: block; overflow: visible; }
-.kt-word { height: 20px; width: auto; display: block; margin-top: 2px; }
+.kt-logo { display: inline-flex; align-items: center; gap: 11px; flex: none; text-decoration: none; }
+.kt-mark { height: 44px; width: 44px; display: block; overflow: visible; }
+.kt-word { height: 24px; width: auto; display: block; margin-top: 3px; }
 .kt-tile { fill: #1652f0; }
 .top .kt-mark { filter: drop-shadow(0 4px 10px rgba(0,0,0,.25)); }
 .top .kt-tile { stroke: rgba(255,255,255,.35); stroke-width: 3; }
@@ -54,8 +54,8 @@ h2 { font-size: clamp(24px, 3vw, 32px); font-weight: 800; }
 .kt-a2 { fill: #16b45c; }
 .kt-w1 { fill: #fff; }
 .kt-w2 { fill: #2bd46f; }
-.kt-logo--foot .kt-mark { height: 28px; width: 28px; }
-.kt-logo--foot .kt-word { height: 17px; }
+.kt-logo--foot .kt-mark { height: 38px; width: 38px; }
+.kt-logo--foot .kt-word { height: 21px; }
 .kt-logo--foot .kt-w1 { fill: #0b1b3f; }
 .kt-logo--foot .kt-w2 { fill: #16a34a; }
 /* Exchange: every 5 s the blue arrow slides out to the right and the green one to the left, then both come back in. */
@@ -361,8 +361,8 @@ h1 { background: linear-gradient(90deg, var(--ink) 0%, var(--ink) 55%, var(--blu
   .block__head .share span { display: none; }
   .live > span:not(.dot):not(.live__k):last-child, .live__sep { display: none; }
   .live { padding: 6px 10px; gap: 6px; }
-  .top .kt-mark { height: 30px; width: 30px; }
-  .top .kt-word { height: 18px; }
+  .top .kt-mark { height: 40px; width: 40px; }
+  .top .kt-word { height: 21px; }
 }
 
 /* Bank history */

@@ -8,7 +8,7 @@ function kt_logo(bool $text = true): string
     $arch = 'M22 112V56Q24 26 60 6Q96 26 98 56V112Z';
     $mark = '<svg class="kt-mark" viewBox="0 0 120 120" aria-hidden="true">'
         . '<rect class="kt-tile" width="120" height="120" rx="28"/>'
-        . '<g transform="translate(60 60) scale(.72) translate(-60 -59)">'
+        . '<g transform="translate(60 61) scale(.84) translate(-60 -59)">'
         . '<clipPath id="' . $id . '"><path d="' . $arch . '"/></clipPath>'
         . '<path class="kt-arch" d="' . $arch . '"/>'
         . '<g clip-path="url(#' . $id . ')">'
