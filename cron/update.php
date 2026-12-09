@@ -103,6 +103,11 @@ if ($forceBranches || !is_file($branchFile) || filemtime($branchFile) < time() -
     }
 }
 
+// Keep the latest error of each source with its time, so a later clean run does not hide it.
+$data['last_errors'] = $prev['last_errors'] ?? [];
+foreach ($data['errors'] as $err) {
+    $data['last_errors'][strtok($err, ':')] = ['at' => $now, 'error' => mb_substr($err, 0, 500)];
+}
 $data['checked'] = $now;
 $store->save($data);
 

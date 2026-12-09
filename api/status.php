@@ -19,4 +19,5 @@ echo json_encode([
     'branches'       => count($b['items'] ?? []),
     'branches_updated' => $b['updated'] ?? null,
     'errors'         => $r['errors'] ?? [],
+    'last_errors'    => $r['last_errors'] ?? (object) [],
 ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
