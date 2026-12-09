@@ -181,8 +181,24 @@
       var b = g.querySelector('[data-ccy="' + S.ccy + '"]'); if (b) radio(g, b);
     });
     document.querySelectorAll('.js-amount').forEach(function (i) {
-      if (i !== except && parseAmount(i.value) !== S.amount) i.value = String(S.amount).replace('.', ',');
+      if (i !== except && parseAmount(i.value) !== S.amount) i.value = group(String(S.amount).replace('.', ','));
     });
+  }
+  // Amount fields show thousands separated by spaces (1 000 000); the caret stays after the same digit.
+  function group(v) {
+    var m = String(v).replace(/[^\d.,]/g, '').replace('.', ',').split(',');
+    var int = (m[0] || '').replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    return m.length > 1 ? int + ',' + m.slice(1).join('').slice(0, 2) : int;
+  }
+  function fmtInput(el) {
+    var pos = el.selectionStart == null ? el.value.length : el.selectionStart;
+    var digitsBefore = el.value.slice(0, pos).replace(/[^\d,.]/g, '').length;
+    var out = group(el.value);
+    if (out === el.value) return;
+    el.value = out;
+    var k = 0, i = 0;
+    while (i < out.length && k < digitsBefore) { if (/[\d,]/.test(out[i])) k++; i++; }
+    try { el.setSelectionRange(i, i); } catch (e) {}
   }
   function update(except) { syncControls(except); render(); saveHash(); }
   document.addEventListener('click', function (e) {
@@ -192,7 +208,8 @@
     if (c) { S.ccy = c.dataset.ccy; update(); }
   });
   document.querySelectorAll('.js-amount').forEach(function (i) {
-    i.addEventListener('input', function () { S.amount = parseAmount(this.value); update(this); });
+    i.value = group(i.value);
+    i.addEventListener('input', function () { fmtInput(this); S.amount = parseAmount(this.value); update(this); });
   });
 
   // State in the address (#USD-sell-500), so a link opens the same view.
@@ -572,6 +589,8 @@
     $('c-best-bank').textContent = note;
   }
   if ($('c-amount')) {
+    $('c-amount').value = group($('c-amount').value);
+    $('c-amount').addEventListener('input', function () { fmtInput(this); });
     ['c-amount', 'c-from', 'c-to'].forEach(function (id) { $(id).addEventListener('input', convert); });
     $('c-swap').addEventListener('click', function () {
       var f = $('c-from'), t = $('c-to'), fv = f.value, tv = t.value;
