@@ -114,6 +114,45 @@ final class Sources
         return array_slice($history, -$keepDays, null, true);
     }
 
+    /**
+     * Appends bank quotes to their history when they changed since the last record.
+     * Shape: [CCY][slug] => list of [unixTime, buy, sell]. Records older than $keepSeconds are dropped,
+     * except the newest of them, which stays as the starting value of the window.
+     */
+    public static function addBankSnapshot(array $hist, array $banks, int $now, int $keepSeconds): array
+    {
+        foreach ($banks as $ccy => $list) {
+            foreach ($list as $slug => $b) {
+                $buy = isset($b['buy']) ? (float) $b['buy'] : null;
+                $sell = isset($b['sell']) ? (float) $b['sell'] : null;
+                $rows = $hist[$ccy][$slug] ?? [];
+                $last = $rows ? $rows[count($rows) - 1] : null;
+                // Stored values come back from JSON as int or float: compare as floats.
+                $f = fn($v) => $v === null ? null : (float) $v;
+                if (!$last || $f($last[1]) !== $buy || $f($last[2]) !== $sell) {
+                    $rows[] = [$now, $buy, $sell];
+                }
+                $hist[$ccy][$slug] = $rows;
+            }
+        }
+        $from = $now - $keepSeconds;
+        foreach ($hist as $ccy => $list) {
+            foreach ($list as $slug => $rows) {
+                $old = array_values(array_filter($rows, fn($r) => $r[0] < $from));
+                $new = array_values(array_filter($rows, fn($r) => $r[0] >= $from));
+                if ($old) {
+                    array_unshift($new, $old[count($old) - 1]);
+                }
+                if (!$new) {
+                    unset($hist[$ccy][$slug]);
+                    continue;
+                }
+                $hist[$ccy][$slug] = $new;
+            }
+        }
+        return $hist;
+    }
+
     public static function parseNumber(string $s): ?float
     {
         // "12 070 сум", "152,50 сум", "12 070.5"

@@ -3,7 +3,7 @@
 $t = $view->t;
 $cbu = $view->cbu();
 $ccys = $view->bankCurrencies();
-$first = $ccys[0] ?? 'USD';
+$first = $view->pageCcy && in_array($view->pageCcy, $ccys, true) ? $view->pageCcy : ($ccys[0] ?? 'USD');
 $today = $view->data['cbu']['USD']['date'] ?? date('Y-m-d');
 $site = rtrim($view->config['site_url'], '/');
 $nBanks = $view->bankCount();
@@ -18,14 +18,14 @@ $initial = $view->banksBySell($first);
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= $view->e($t['title']) ?></title>
-<meta name="description" content="<?= $view->e($t['description']) ?>">
+<title><?= $view->e($view->meta('title')) ?></title>
+<meta name="description" content="<?= $view->e($view->meta('description')) ?>">
 <link rel="canonical" href="<?= $site . $view->url($view->lang) ?>">
-<link rel="alternate" hreflang="uz" href="<?= $site ?>/">
-<link rel="alternate" hreflang="ru" href="<?= $site ?>/ru/">
-<link rel="alternate" hreflang="x-default" href="<?= $site ?>/">
-<meta property="og:title" content="<?= $view->e($t['title']) ?>">
-<meta property="og:description" content="<?= $view->e($t['description']) ?>">
+<link rel="alternate" hreflang="uz" href="<?= $site . $view->url('uz') ?>">
+<link rel="alternate" hreflang="ru" href="<?= $site . $view->url('ru') ?>">
+<link rel="alternate" hreflang="x-default" href="<?= $site . $view->url('uz') ?>">
+<meta property="og:title" content="<?= $view->e($view->meta('title')) ?>">
+<meta property="og:description" content="<?= $view->e($view->meta('description')) ?>">
 <meta property="og:type" content="website">
 <meta property="og:url" content="<?= $site . $view->url($view->lang) ?>">
 <meta name="theme-color" content="#1652f0">
@@ -35,10 +35,10 @@ $initial = $view->banksBySell($first);
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="<?= $asset('style.css') ?>">
 </head>
-<body>
+<body data-ccy="<?= $view->e($first) ?>">
 <header class="top">
   <div class="wrap top__in">
-    <a class="logo" href="<?= $view->url($view->lang) ?>" aria-label="KursToday.uz">
+    <a class="logo" href="<?= $view->url($view->lang, '') ?>" aria-label="KursToday.uz">
       <svg class="logo__mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#fff"/><path class="logo__line" d="M7 21l5.5-5.5 4 4L25 11" stroke="#1652f0" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" pathLength="1"/><circle cx="25" cy="11" r="2.6" fill="#0e9f55"/></svg>
       <span>kurs<b>today</b></span>
     </a>
@@ -54,8 +54,8 @@ $initial = $view->banksBySell($first);
       <span><?= $view->e($t['live_buy']) ?> <b><?= $view->rate((float) ($bu['buy'] ?? 0)) ?></b></span></a>
     <?php endif; ?>
     <nav class="lang" aria-label="Language">
-      <a href="/" <?= $view->lang === 'uz' ? 'aria-current="page"' : '' ?> hreflang="uz">O‘z</a>
-      <a href="/ru/" <?= $view->lang === 'ru' ? 'aria-current="page"' : '' ?> hreflang="ru">Рус</a>
+      <a href="<?= $view->url('uz') ?>" <?= $view->lang === 'uz' ? 'aria-current="page"' : '' ?> hreflang="uz">O‘z</a>
+      <a href="<?= $view->url('ru') ?>" <?= $view->lang === 'ru' ? 'aria-current="page"' : '' ?> hreflang="ru">Рус</a>
     </nav>
   </div>
   <?php if ($cbu): ?>
@@ -80,7 +80,7 @@ $initial = $view->banksBySell($first);
     <div class="wrap hero__in">
       <div class="hero__text">
         <p class="eyebrow"><span class="dot"></span><?= $view->e($t['updated']) ?> <?= $view->e($view->time($view->data['checked'] ?? null)) ?></p>
-        <h1><?= $view->e($t['h1']) ?></h1>
+        <h1><?= $view->e($view->meta('h1')) ?></h1>
         <p class="lead"><?= $view->e($view->tr('lead', ['n' => $nBanks])) ?></p>
         <?php if ($ccys): $usd = $view->bestOf($first); ?>
         <ul class="stats">
@@ -108,7 +108,7 @@ $initial = $view->banksBySell($first);
           <input id="f-amount" class="js-amount" type="text" inputmode="decimal" autocomplete="off" value="100">
           <div class="chips js-ccy" role="radiogroup" aria-label="<?= $view->e($t['currency']) ?>">
             <?php foreach ($ccys as $i => $ccy): ?>
-              <button type="button" role="radio" aria-checked="<?= $i === 0 ? 'true' : 'false' ?>" data-ccy="<?= $ccy ?>"><?= $flag($ccy) ?><?= $ccy ?></button>
+              <button type="button" role="radio" aria-checked="<?= $ccy === $first ? 'true' : 'false' ?>" data-ccy="<?= $ccy ?>"><?= $flag($ccy) ?><?= $ccy ?></button>
             <?php endforeach; ?>
           </div>
         </div>
@@ -144,7 +144,7 @@ $initial = $view->banksBySell($first);
       </div>
       <div class="chips chips--bar js-ccy" role="radiogroup" aria-label="<?= $view->e($t['currency']) ?>">
         <?php foreach ($ccys as $i => $ccy): ?>
-          <button type="button" role="radio" aria-checked="<?= $i === 0 ? 'true' : 'false' ?>" data-ccy="<?= $ccy ?>"><?= $flag($ccy) ?> <?= $ccy ?></button>
+          <button type="button" role="radio" aria-checked="<?= $ccy === $first ? 'true' : 'false' ?>" data-ccy="<?= $ccy ?>"><?= $flag($ccy) ?> <?= $ccy ?></button>
         <?php endforeach; ?>
       </div>
       <label class="amount"><span><?= $view->e($t['amount']) ?></span>
@@ -180,6 +180,7 @@ $initial = $view->banksBySell($first);
       </div>
       <?php endforeach; ?>
     </div>
+    <p class="hint"><?= $view->e($t['hist_hint']) ?></p>
     <button type="button" class="more" id="b-more" hidden></button>
   </section>
   <?php endif; ?>
@@ -260,7 +261,13 @@ $initial = $view->banksBySell($first);
 
 <footer class="foot">
   <div class="wrap foot__in">
-    <a class="logo logo--small" href="<?= $view->url($view->lang) ?>"><span>kurs<b>today</b>.uz</span></a>
+    <a class="logo logo--small" href="<?= $view->url($view->lang, '') ?>"><span>kurs<b>today</b>.uz</span></a>
+    <nav class="foot__links" aria-label="<?= $view->e($t['ccy_links']) ?>">
+      <b><?= $view->e($t['ccy_links']) ?>:</b>
+      <?php foreach ($ccys as $code): ?>
+        <a href="<?= $view->url($view->lang, $code) ?>"><?= $flag($code) ?> <?= $view->e($view->tr('ccy_h1', ['name' => $t['ccy_names'][$code] ?? $code, 'gen' => $t['ccy_gen'][$code] ?? $code])) ?></a>
+      <?php endforeach; ?>
+    </nav>
     <p><?= $view->e($t['sources']) ?></p>
     <p class="muted">© <?= date('Y') ?> kurstoday.uz</p>
   </div>

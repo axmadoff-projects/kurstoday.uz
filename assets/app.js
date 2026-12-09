@@ -47,12 +47,12 @@
     group.querySelectorAll('[role="radio"]').forEach(function (b) { b.setAttribute('aria-checked', b === btn ? 'true' : 'false'); });
   }
   function banksOf(ccy) {
-    return (D.banks[ccy] || []).map(function (b) { return { name: b[0], buy: b[1], sell: b[2] }; });
+    return (D.banks[ccy] || []).map(function (b) { return { name: b[0], buy: b[1], sell: b[2], slug: b[3] }; });
   }
 
   // ---------- state ----------
   var ccys = Object.keys(D.banks || {});
-  var S = { mode: 'buy', ccy: ccys[0], amount: 100, sort: 'best', q: '', all: false };
+  var S = { mode: 'buy', ccy: document.body.dataset.ccy && ccys.indexOf(document.body.dataset.ccy) !== -1 ? document.body.dataset.ccy : ccys[0], amount: 100, sort: 'best', q: '', all: false, open: null, range: 'day' };
 
   // key rate for the user's action: buying currency -> bank sells (lower is better); selling -> bank buys (higher is better)
   function keyOf(b) { return S.mode === 'buy' ? b.sell : b.buy; }
@@ -127,7 +127,7 @@
       var cell = function (v, col) {
         return '<span class="num' + (col === keyCol ? ' is-key' + (isTop ? ' is-top' : '') : ' not-key') + '">' + (v == null ? '<span class="muted">' + esc(T.no_quote) + '</span>' : rate(v)) + '</span>';
       };
-      return '<div class="row' + (isTop ? ' row--top' : '') + (k == null ? ' row--dim' : '') + '" data-key="' + esc(b.name) + '">' +
+      return '<div class="row' + (isTop ? ' row--top' : '') + (k == null ? ' row--dim' : '') + (S.open === b.slug ? ' is-open' : '') + '" data-key="' + esc(b.name) + '" data-slug="' + esc(b.slug) + '" tabindex="0" role="button" aria-expanded="' + (S.open === b.slug) + '">' +
         '<span class="row__rank">' + rank + '</span>' +
         '<span class="row__bank">' + avatar(b.name) + '<span>' + esc(b.name) +
           (isTop ? '<span class="tag tag--best">' + esc(T.best_badge) + '</span>' : '') +
@@ -154,6 +154,7 @@
         }); });
       });
     }
+    if (S.open) openDetail();
     var more = $('b-more');
     more.hidden = !!q || rows.length <= LIMIT;
     more.textContent = S.all ? T.show_less : tr(T.show_all, { n: rows.length });
@@ -218,6 +219,71 @@
   if ($('b-search')) $('b-search').addEventListener('input', function () { S.q = this.value; render(); });
   if ($('b-more')) $('b-more').addEventListener('click', function () { S.all = !S.all; render(); });
 
+  // ---------- bank rate history ----------
+  var HC = {};
+  function loadHist(ccy) {
+    if (!HC[ccy]) HC[ccy] = fetch('/api/bank-history.php?ccy=' + ccy).then(function (r) { return r.json(); }).catch(function () { return { banks: {} }; });
+    return HC[ccy];
+  }
+  function openDetail() {
+    var row = document.querySelector('#b-list .row[data-slug="' + S.open + '"]');
+    if (!row) return;
+    var box = document.createElement('div');
+    box.className = 'detail';
+    box.innerHTML = '<div class="detail__head"><b>' + esc(T.hist_title) + '</b><div class="pills pills--sm">' +
+      '<button type="button" data-range="day" aria-checked="' + (S.range === 'day') + '" role="radio">' + esc(T.hist_day) + '</button>' +
+      '<button type="button" data-range="week" aria-checked="' + (S.range === 'week') + '" role="radio">' + esc(T.hist_week) + '</button></div></div>' +
+      '<div class="detail__body"><p class="muted">' + esc(T.hist_loading) + '</p></div>';
+    row.after(box);
+    var ccy = S.ccy, slug = S.open;
+    loadHist(ccy).then(function (h) {
+      if (S.open !== slug || S.ccy !== ccy || !box.isConnected) return;
+      box.querySelector('.detail__body').innerHTML = histChart((h.banks || {})[slug] || [], h.now || Date.now() / 1000);
+    });
+  }
+  function histChart(rows, now) {
+    var from = now - (S.range === 'day' ? 86400 : 7 * 86400);
+    var inWin = rows.filter(function (r) { return r[0] >= from; });
+    var before = rows.filter(function (r) { return r[0] < from; }).pop();
+    var pts = (before ? [[from, before[1], before[2]]] : []).concat(inWin);
+    if (pts.length < 1 || (pts.length === 1 && now - pts[0][0] < 3600)) return '<p class="muted">' + esc(T.hist_empty) + '</p>';
+    var t0 = pts[0][0], W = 600, H = 150, pad = 12;
+    var vals = []; pts.forEach(function (p) { if (p[1] != null) vals.push(p[1]); if (p[2] != null) vals.push(p[2]); });
+    if (!vals.length) return '<p class="muted">' + esc(T.hist_empty) + '</p>';
+    var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals), span = max - min || Math.max(1, max * 0.002);
+    var X = function (t) { return (t - t0) / Math.max(1, now - t0) * W; };
+    var Y = function (v) { return pad + (1 - (v - min) / span) * (H - pad * 2); };
+    function step(i) {
+      var d = '', prev = null;
+      pts.forEach(function (p, k) {
+        var v = p[i]; if (v == null) { prev = null; return; }
+        var x = X(p[0]), y = Y(v);
+        d += prev == null ? 'M' + x + ',' + y : 'H' + x + 'V' + y;
+        prev = v;
+        if (k === pts.length - 1) d += 'H' + W;
+      });
+      return d;
+    }
+    var changes = inWin.length - (before ? 0 : 1);
+    var fmtT = function (t) { var d = new Date(t * 1000); return S.range === 'day' ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : d.getDate() + ' ' + (D.months || [])[d.getMonth()]; };
+    return '<svg class="detail__chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
+      '<path class="hl hl--buy" d="' + step(1) + '"/><path class="hl hl--sell" d="' + step(2) + '"/></svg>' +
+      '<div class="detail__foot"><span>' + fmtT(t0) + '</span>' +
+      '<span><i class="lg lg--buy"></i>' + esc(T.col_buy) + ' <i class="lg lg--sell"></i>' + esc(T.col_sell) + ' · ' + tr(T.hist_changes, { n: Math.max(0, changes) }) + ' · ' + rate(min) + '–' + rate(max) + '</span>' +
+      '<span>' + fmtT(now) + '</span></div>';
+  }
+  document.addEventListener('click', function (e) {
+    var rg = e.target.closest('.detail [data-range]');
+    if (rg) { S.range = rg.dataset.range; render(); return; }
+    var row = e.target.closest('#b-list .row[data-slug]');
+    if (!row) return;
+    S.open = S.open === row.dataset.slug ? null : row.dataset.slug;
+    render();
+  });
+  document.addEventListener('keydown', function (e) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('#b-list .row[data-slug]')) { e.preventDefault(); e.target.click(); }
+  });
+
   // ---------- converter ----------
   function bestRate(ccy, side) { // side: 'buy' (bank buys from you, max) or 'sell' (bank sells to you, min)
     var list = banksOf(ccy).filter(function (b) { return b[side] != null; });
@@ -280,7 +346,7 @@
     if (pts.length < 2) { svg.style.display = 'none'; return; }
     var xy = pathFor(pts, 100, 28, 2);
     var up = pts[pts.length - 1].v >= pts[0].v;
-    svg.innerHTML = '<polyline pathLength="1" fill="none" stroke="' + (up ? '#0e9f55' : '#d9443a') + '" stroke-width="2" vector-effect="non-scaling-stroke" points="' + xy.map(function (p) { return p.join(','); }).join(' ') + '"/>';
+    svg.innerHTML = '<polyline fill="none" stroke="' + (up ? '#0e9f55' : '#d9443a') + '" stroke-width="2" vector-effect="non-scaling-stroke" points="' + xy.map(function (p) { return p.join(','); }).join(' ') + '"/>';
   });
 
   function drawChart(code) {
@@ -298,9 +364,10 @@
       '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1652f0" stop-opacity=".22"/><stop offset="1" stop-color="#1652f0" stop-opacity="0"/></linearGradient></defs>' +
       [0.25, 0.5, 0.75].map(function (f) { return '<line x1="0" x2="' + W + '" y1="' + Hh * f + '" y2="' + Hh * f + '" stroke="#e4e9f2" stroke-dasharray="4 6" vector-effect="non-scaling-stroke"/>'; }).join('') +
       '<polygon class="area" fill="url(#g)" points="' + area + '"/>' +
-      '<polyline class="line" pathLength="1" fill="none" stroke="#1652f0" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="' + line + '"/>' +
+      '<polyline class="line" fill="none" stroke="#1652f0" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="' + line + '"/>' +
       '<circle class="end" cx="' + xy[xy.length - 1][0] + '" cy="' + xy[xy.length - 1][1] + '" r="5" fill="#1652f0" stroke="#fff" stroke-width="2"/>' +
       '<line id="ch-cursor" y1="0" y2="' + Hh + '" stroke="#0e1a33" stroke-opacity=".25" vector-effect="non-scaling-stroke" visibility="hidden"/>';
+    svg.classList.remove('draw'); void svg.getBoundingClientRect(); svg.classList.add('draw');
     var last = pts[pts.length - 1];
     $('ch-val').textContent = rate(last.v) + ' ' + T.sum;
     $('ch-axis').innerHTML = '<span>' + dShort(pts[0].d) + '</span><span>min ' + rate(Math.min.apply(null, vs)) + ' · max ' + rate(Math.max.apply(null, vs)) + '</span><span>' + dShort(last.d) + '</span>';

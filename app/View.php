@@ -9,6 +9,7 @@ final class View
         public array $config,
         public ?array $data,
         public array $history = [],
+        public ?string $pageCcy = null,
     ) {
     }
 
@@ -41,9 +42,23 @@ final class View
         return $this->num($v, fmod($v, 1.0) == 0.0 ? 0 : 2);
     }
 
-    public function url(string $lang): string
+    /** Page URL; $ccy = currency page, '' = home, null = the current page. */
+    public function url(string $lang, ?string $ccy = null): string
     {
-        return $lang === 'ru' ? '/ru/' : '/';
+        $ccy = $ccy ?? $this->pageCcy;
+        return ($lang === 'ru' ? '/ru/' : '/') . ($ccy ? strtolower($ccy) . '/' : '');
+    }
+
+    /** Title, description and h1, specific to a currency page when there is one. */
+    public function meta(string $key): string
+    {
+        if ($this->pageCcy && isset($this->t['ccy_' . $key])) {
+            return $this->tr('ccy_' . $key, [
+                'name' => $this->t['ccy_names'][$this->pageCcy] ?? $this->pageCcy,
+                'gen'  => $this->t['ccy_gen'][$this->pageCcy] ?? $this->pageCcy,
+            ]);
+        }
+        return $this->t[$key];
     }
 
     public function dateLong(string $iso): string
@@ -144,7 +159,7 @@ final class View
     {
         $banks = [];
         foreach ($this->bankCurrencies() as $ccy) {
-            $banks[$ccy] = array_map(fn($b) => [$b['name'], $b['buy'], $b['sell']], $this->banks($ccy));
+            $banks[$ccy] = array_map(fn($b) => [$b['name'], $b['buy'], $b['sell'], $b['slug']], $this->banks($ccy));
         }
         $cbu = [];
         foreach ($this->cbu() as $code => $c) {
@@ -157,7 +172,7 @@ final class View
         }
         $keys = ['col_bank', 'want_buy', 'want_sell', 'you_pay', 'you_get', 'rate_at', 'save_vs_worst', 'best_badge', 'fair_badge',
                  'no_quote', 'no_results', 'show_all', 'show_less', 'sum', 'col_buy', 'col_sell', 'col_spread',
-                 'col_total', 'buy_hint', 'sell_hint', 'spread_hint', 'cbu_on', 'copied', 'share', 'same_rate'];
+                 'col_total', 'buy_hint', 'sell_hint', 'spread_hint', 'cbu_on', 'copied', 'share', 'same_rate', 'hist_title', 'hist_day', 'hist_week', 'hist_changes', 'hist_empty', 'hist_loading', 'months_short'];
         return json_encode([
             'lang'   => $this->lang,
             'banks'  => $banks,

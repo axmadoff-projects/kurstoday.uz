@@ -39,6 +39,9 @@ try {
 try {
     $data['banks'] = Sources::parseBankUz(Http::get($config['sources']['bank'], $config), $config['currencies']);
     $data['banks_updated'] = $now;
+    // Per-bank history for the "how did this bank's rate move" charts.
+    $bankHist = $store->load('bank_history') ?? [];
+    $store->save(Sources::addBankSnapshot($bankHist, $data['banks'], time(), $config['bank_history_seconds']), 'bank_history');
 } catch (Throwable $e) {
     $data['errors'][] = 'banks: ' . $e->getMessage();
 }

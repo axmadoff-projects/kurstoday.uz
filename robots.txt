@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /api/
+Disallow: /storage/
+
+Sitemap: https://kurstoday.uz/sitemap.xml

@@ -34,6 +34,12 @@ $js = json_decode($view->jsData(), true);
 check(count($js['banks']['USD']) === 3 && $js['cbu']['IRR']['r'] === 0.288, 'script data: banks and per-unit CBU rate');
 $h = Sources::addHistory([], $cbu, ['USD', 'EUR'], 30);
 check($h === ['2026-12-07' => ['USD' => 12101.96, 'EUR' => 13050.1]], 'history keeps tracked currencies by date');
+$bh = Sources::addBankSnapshot([], ['USD' => ['a' => ['buy' => 1.0, 'sell' => 2.0]]], 1000, 100);
+$bh = json_decode(json_encode($bh), true); // same as reading storage
+$bh = Sources::addBankSnapshot($bh, ['USD' => ['a' => ['buy' => 1.0, 'sell' => 2.0]]], 1050, 100);
+check(count($bh['USD']['a']) === 1, 'bank history: unchanged quote is not stored twice');
+$bh = Sources::addBankSnapshot($bh, ['USD' => ['a' => ['buy' => 1.5, 'sell' => 2.0]]], 1200, 100);
+check($bh['USD']['a'] === [[1000, 1, 2], [1200, 1.5, 2.0]], 'bank history: change appended, old start kept as baseline');
 ob_start(); require __DIR__ . '/../app/page.php'; $html = ob_get_clean();
 check(str_contains($html, 'Банки по выгодности') && str_contains($html, 'id="finder"') && substr_count($html, 'class="row"') === 3, 'page renders finder and 3 USD rows');
 
