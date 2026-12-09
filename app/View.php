@@ -157,7 +157,7 @@ final class View
         }
         $keys = ['col_bank', 'want_buy', 'want_sell', 'you_pay', 'you_get', 'rate_at', 'save_vs_worst', 'best_badge', 'fair_badge',
                  'no_quote', 'no_results', 'show_all', 'show_less', 'sum', 'col_buy', 'col_sell', 'col_spread',
-                 'col_total', 'buy_hint', 'sell_hint', 'spread_hint', 'cbu_on', 'copied', 'share'];
+                 'col_total', 'buy_hint', 'sell_hint', 'spread_hint', 'cbu_on', 'copied', 'share', 'same_rate'];
         return json_encode([
             'lang'   => $this->lang,
             'banks'  => $banks,

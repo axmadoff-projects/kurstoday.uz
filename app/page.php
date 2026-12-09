@@ -7,7 +7,10 @@ $first = $ccys[0] ?? 'USD';
 $today = $view->data['cbu']['USD']['date'] ?? date('Y-m-d');
 $site = rtrim($view->config['site_url'], '/');
 $nBanks = $view->bankCount();
-$flags = ['USD' => '🇺🇸', 'EUR' => '🇪🇺', 'RUB' => '🇷🇺', 'GBP' => '🇬🇧', 'KZT' => '🇰🇿', 'CNY' => '🇨🇳', 'UZS' => '🇺🇿'];
+$flagCodes = ['USD' => 'us', 'EUR' => 'eu', 'RUB' => 'ru', 'GBP' => 'gb', 'KZT' => 'kz', 'CNY' => 'cn', 'UZS' => 'uz'];
+// Image flags: emoji flags show as letters ("EU", "KZ") on Windows.
+$flag = fn(string $code, string $cls = 'flag') => isset($flagCodes[$code])
+    ? '<img class="' . $cls . '" src="/assets/flags/' . $flagCodes[$code] . '.svg" alt="" width="20" height="14">' : '';
 $asset = fn(string $f) => '/assets/' . $f . '?v=' . filemtime(__DIR__ . '/../assets/' . $f);
 $initial = $view->banksBySell($first);
 ?><!DOCTYPE html>
@@ -36,7 +39,7 @@ $initial = $view->banksBySell($first);
 <header class="top">
   <div class="wrap top__in">
     <a class="logo" href="<?= $view->url($view->lang) ?>" aria-label="KursToday.uz">
-      <svg class="logo__mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#1652f0"/><path d="M8 20.5l5-5 3.5 3.5L24 11.5" stroke="#3ddc84" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg class="logo__mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#fff"/><path class="logo__line" d="M7 21l5.5-5.5 4 4L25 11" stroke="#1652f0" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" pathLength="1"/><circle cx="25" cy="11" r="2.6" fill="#0e9f55"/></svg>
       <span>kurs<b>today</b></span>
     </a>
     <nav class="nav" aria-label="Menu">
@@ -44,6 +47,12 @@ $initial = $view->banksBySell($first);
       <a href="#conv"><?= $view->e($t['nav_conv']) ?></a>
       <a href="#cbu"><?= $view->e($t['nav_cbu']) ?></a>
     </nav>
+    <?php if ($ccys): $bu = $view->bestOf($first); ?>
+    <a class="live" href="#banks"><span class="dot"></span><span class="live__k"><?= $first ?></span>
+      <span><?= $view->e($t['live_sell']) ?> <b><?= $view->rate((float) ($bu['sell'] ?? 0)) ?></b></span>
+      <span class="live__sep"></span>
+      <span><?= $view->e($t['live_buy']) ?> <b><?= $view->rate((float) ($bu['buy'] ?? 0)) ?></b></span></a>
+    <?php endif; ?>
     <nav class="lang" aria-label="Language">
       <a href="/" <?= $view->lang === 'uz' ? 'aria-current="page"' : '' ?> hreflang="uz">O‘z</a>
       <a href="/ru/" <?= $view->lang === 'ru' ? 'aria-current="page"' : '' ?> hreflang="ru">Рус</a>
@@ -56,7 +65,7 @@ $initial = $view->banksBySell($first);
       <ul <?= $k ? 'aria-hidden="true"' : '' ?>>
         <li class="marquee__lbl"><?= $view->e($t['cbu_on']) ?> · <?= $view->e($view->dateLong($today)) ?></li>
         <?php foreach ($view->config['cbu_cards'] as $code): if (!isset($cbu[$code])) continue; $c = $cbu[$code]; ?>
-        <li><span class="ticker__code"><?= $flags[$code] ?? '' ?> <?= $code ?></span> <b><?= $view->num($c['rate'], 2) ?></b>
+        <li><span class="ticker__code"><?= $flag($code) ?> <?= $code ?></span> <b><?= $view->num($c['rate'], 2) ?></b>
           <span class="<?= $c['diff'] > 0 ? 'up' : ($c['diff'] < 0 ? 'down' : 'flat') ?>"><?= $c['diff'] > 0 ? '▲' : ($c['diff'] < 0 ? '▼' : '•') ?> <?= $view->num(abs($c['diff']), 2) ?></span></li>
         <?php endforeach; ?>
       </ul>
@@ -99,7 +108,7 @@ $initial = $view->banksBySell($first);
           <input id="f-amount" class="js-amount" type="text" inputmode="decimal" autocomplete="off" value="100">
           <div class="chips js-ccy" role="radiogroup" aria-label="<?= $view->e($t['currency']) ?>">
             <?php foreach ($ccys as $i => $ccy): ?>
-              <button type="button" role="radio" aria-checked="<?= $i === 0 ? 'true' : 'false' ?>" data-ccy="<?= $ccy ?>"><?= $ccy ?></button>
+              <button type="button" role="radio" aria-checked="<?= $i === 0 ? 'true' : 'false' ?>" data-ccy="<?= $ccy ?>"><?= $flag($ccy) ?><?= $ccy ?></button>
             <?php endforeach; ?>
           </div>
         </div>
@@ -135,7 +144,7 @@ $initial = $view->banksBySell($first);
       </div>
       <div class="chips chips--bar js-ccy" role="radiogroup" aria-label="<?= $view->e($t['currency']) ?>">
         <?php foreach ($ccys as $i => $ccy): ?>
-          <button type="button" role="radio" aria-checked="<?= $i === 0 ? 'true' : 'false' ?>" data-ccy="<?= $ccy ?>"><?= $flags[$ccy] ?? '' ?> <?= $ccy ?></button>
+          <button type="button" role="radio" aria-checked="<?= $i === 0 ? 'true' : 'false' ?>" data-ccy="<?= $ccy ?>"><?= $flag($ccy) ?> <?= $ccy ?></button>
         <?php endforeach; ?>
       </div>
       <label class="amount"><span><?= $view->e($t['amount']) ?></span>
@@ -186,16 +195,16 @@ $initial = $view->banksBySell($first);
         <div class="conv__row">
           <label class="field"><span><?= $view->e($t['from']) ?></span>
             <span class="field__in"><input id="c-amount" type="text" inputmode="decimal" value="1000" autocomplete="off">
-            <select id="c-from" aria-label="<?= $view->e($t['from']) ?>">
-              <?php foreach (array_merge($ccys, ['UZS']) as $code): ?><option value="<?= $code ?>"><?= $flags[$code] ?? '' ?> <?= $code ?></option><?php endforeach; ?>
-            </select></span></label>
+            <span class="sel"><?= $flag($ccys[0] ?? 'USD', 'flag js-flag') ?><select id="c-from" aria-label="<?= $view->e($t['from']) ?>">
+              <?php foreach (array_merge($ccys, ['UZS']) as $code): ?><option value="<?= $code ?>"><?= $code ?></option><?php endforeach; ?>
+            </select></span></span></label>
           <button type="button" class="swap" id="c-swap" aria-label="<?= $view->e($t['swap']) ?>" title="<?= $view->e($t['swap']) ?>">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
           <label class="field"><span><?= $view->e($t['to']) ?></span>
-            <span class="field__in"><select id="c-to" aria-label="<?= $view->e($t['to']) ?>">
-              <?php foreach (array_merge(['UZS'], $ccys) as $code): ?><option value="<?= $code ?>"><?= $flags[$code] ?? '' ?> <?= $code ?></option><?php endforeach; ?>
-            </select></span></label>
+            <span class="field__in"><span class="sel"><?= $flag('UZS', 'flag js-flag') ?><select id="c-to" aria-label="<?= $view->e($t['to']) ?>">
+              <?php foreach (array_merge(['UZS'], $ccys) as $code): ?><option value="<?= $code ?>"><?= $code ?></option><?php endforeach; ?>
+            </select></span></span></label>
         </div>
         <div class="conv__out">
           <div class="out out--best"><span><?= $view->e($t['by_best']) ?></span><b id="c-best">—</b><small id="c-best-bank"></small></div>
@@ -216,7 +225,7 @@ $initial = $view->banksBySell($first);
       <div class="cbu__cards reveal" role="radiogroup">
         <?php foreach ($view->config['cbu_cards'] as $i => $code): if (!isset($cbu[$code])) continue; $c = $cbu[$code]; ?>
         <button type="button" class="ccard" role="radio" aria-checked="<?= $i === 0 ? 'true' : 'false' ?>" data-code="<?= $code ?>">
-          <span class="ccard__top"><span class="ccard__flag"><?= $flags[$code] ?? '' ?></span> <?= $c['nominal'] > 1 ? $c['nominal'] . ' ' : '' ?><?= $code ?></span>
+          <span class="ccard__top"><?= $flag($code) ?> <?= $c['nominal'] > 1 ? $c['nominal'] . ' ' : '' ?><?= $code ?></span>
           <span class="ccard__rate"><?= $view->num($c['rate'], 2) ?></span>
           <span class="ccard__diff <?= $c['diff'] > 0 ? 'up' : ($c['diff'] < 0 ? 'down' : 'flat') ?>"><?= $c['diff'] > 0 ? '▲ +' : ($c['diff'] < 0 ? '▼ ' : '') ?><?= $view->num($c['diff'], 2) ?></span>
           <svg class="spark" data-spark="<?= $code ?>" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"></svg>

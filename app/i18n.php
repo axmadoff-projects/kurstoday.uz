@@ -65,6 +65,9 @@ return [
         'stat_buy'    => 'eng qimmat sotib olish',
         'share'       => 'Havolani nusxalash',
         'copied'      => 'Havola nusxalandi',
+        'same_rate'   => 'xuddi shunday kurs',
+        'live_sell'   => 'sotib olish',
+        'live_buy'    => 'sotish',
     ],
     'ru' => [
         'html_lang'   => 'ru',
@@ -129,5 +132,8 @@ return [
         'stat_buy'    => 'дороже всего продать',
         'share'       => 'Скопировать ссылку',
         'copied'      => 'Ссылка скопирована',
+        'same_rate'   => 'тот же курс',
+        'live_sell'   => 'купить',
+        'live_buy'    => 'продать',
     ],
 ];

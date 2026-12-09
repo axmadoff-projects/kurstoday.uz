@@ -85,7 +85,7 @@
       .sort(function (a, b) { return better(keyOf(a), keyOf(b)); });
     var top = byBest[0];
     var tops = byBest.filter(function (b) { return keyOf(b) === st.best; });
-    var name = top ? top.name + (tops.length > 1 ? ' +' + (tops.length - 1) : '') : '—';
+    var name = top ? top.name : '—';
     if ($('f-bank').textContent !== name) {
       $('f-bank').textContent = name;
       var res = $('f-bank').parentNode; res.classList.remove('flash'); void res.offsetWidth; res.classList.add('flash');
@@ -96,9 +96,12 @@
     var save = top ? Math.abs(st.worst - st.best) * S.amount : 0;
     $('f-save').hidden = !(save > 0);
     $('f-save').textContent = tr(T.save_vs_worst, { x: money(save, 'UZS') });
-    var alt = byBest.filter(function (b) { return keyOf(b) !== st.best; }).slice(0, 2);
+    // Next banks after the winner; banks with the same best rate come first and are marked.
+    var alt = byBest.slice(1, 4);
     $('f-alt').innerHTML = alt.map(function (b, i) {
-      return '<li><span><em>' + (tops.length + i + 1) + '</em>' + esc(b.name) + '</span><b>' + money(S.amount * keyOf(b), 'UZS') + '</b></li>';
+      var tie = keyOf(b) === st.best;
+      return '<li' + (tie ? ' class="tie"' : '') + '><span><em>' + (i + 2) + '</em>' + esc(b.name) +
+        (tie ? ' <i>' + esc(T.same_rate) + '</i>' : '') + '</span><b>' + money(S.amount * keyOf(b), 'UZS') + '</b></li>';
     }).join('');
   }
 
@@ -227,6 +230,11 @@
     var a = parseAmount($('c-amount').value), from = $('c-from').value, to = $('c-to').value;
     var r = function (c) { return c === 'UZS' ? 1 : (D.cbu[c] && D.cbu[c].r); };
     var cbu = r(from) && r(to) ? a * r(from) / r(to) : null;
+    var FLAG = { USD: 'us', EUR: 'eu', RUB: 'ru', GBP: 'gb', KZT: 'kz', CNY: 'cn', UZS: 'uz' };
+    [['c-from', from], ['c-to', to]].forEach(function (p) {
+      var img = $(p[0]).parentNode.querySelector('.js-flag');
+      if (img && FLAG[p[1]]) img.src = '/assets/flags/' + FLAG[p[1]] + '.svg';
+    });
     if (cbu == null) $('c-cbu').textContent = '—'; else countTo($('c-cbu'), cbu, function (v) { return money(v, to); });
     $('c-cbu-rate').textContent = from === to ? '' : '1 ' + (from === 'UZS' ? to : from) + ' = ' + rate(r(from === 'UZS' ? to : from)) + ' ' + T.sum;
     var best = null, note = '';
