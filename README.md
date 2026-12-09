@@ -4,7 +4,7 @@
 
 ## Как устроено
 
-- PHP 8.1+, без сборки и без базы данных. Нужны расширения `curl`, `dom`, `mbstring`.
+- PHP 8.3, без сборки и без базы данных. На сервере nginx + PHP-FPM: правила закрытия служебных папок и адрес /ru/ прописаны в nginx (kurstoday.uz.includes), `.htaccess` там не действует. Нужны расширения `curl`, `dom`, `mbstring`.
 - `cron/update.php` забирает курсы и пишет `storage/rates.json`. Если источник не ответил, остаются прошлые данные.
   - Курс ЦБ: официальный JSON `cbu.uz/uz/arkhiv-kursov-valyut/json/`.
   - Курсы банков: страница `bank.uz/currency` (блоки `#best_USD`, `#best_EUR` и т. д.).
