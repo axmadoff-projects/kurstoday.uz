@@ -5,7 +5,9 @@ final class Http
 {
     public static function post(string $url, array $fields, array $config, int $timeout = 150): string
     {
-        return self::get($url, ['http_timeout' => $timeout] + $config, http_build_query($fields));
+        // Overpass refuses browser-like agents (HTTP 406): introduce ourselves plainly.
+        $config = ['http_timeout' => $timeout, 'user_agent' => 'KursToday/1.0 (+https://kurstoday.uz)'] + $config;
+        return self::get($url, $config, http_build_query($fields));
     }
 
     public static function get(string $url, array $config, ?string $postBody = null): string
