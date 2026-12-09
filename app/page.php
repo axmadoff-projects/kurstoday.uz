@@ -29,7 +29,10 @@ $initial = $view->banksBySell($first);
 <meta property="og:type" content="website">
 <meta property="og:url" content="<?= $site . $view->url($view->lang) ?>">
 <meta name="theme-color" content="#1652f0">
-<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" type="image/svg+xml" href="/logo/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/logo/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/logo/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
@@ -38,9 +41,9 @@ $initial = $view->banksBySell($first);
 <body data-ccy="<?= $view->e($first) ?>">
 <header class="top">
   <div class="wrap top__in">
-    <a class="logo" href="<?= $view->url($view->lang, '') ?>" aria-label="KursToday.uz">
-      <svg class="logo__mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#fff"/><path class="logo__line" d="M7 21l5.5-5.5 4 4L25 11" stroke="#1652f0" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" pathLength="1"/><circle cx="25" cy="11" r="2.6" fill="#0e9f55"/></svg>
-      <span>kurs<b>today</b></span>
+    <a class="kt-logo" href="<?= $view->url($view->lang, '') ?>" aria-label="<?= $view->e($view->lang === 'ru' ? 'KursToday — главная' : 'KursToday — bosh sahifa') ?>">
+      <img class="kt-logo__full" src="/logo/logo-dark-bg.svg" alt="KursToday" width="175" height="34">
+      <img class="kt-logo__mark" src="/logo/mark-header.svg" alt="" width="34" height="34">
     </a>
     <nav class="nav" aria-label="Menu">
       <a href="#banks"><?= $view->e($t['nav_banks']) ?></a>
@@ -281,7 +284,7 @@ $initial = $view->banksBySell($first);
 
 <footer class="foot">
   <div class="wrap foot__in">
-    <a class="logo logo--small" href="<?= $view->url($view->lang, '') ?>"><span>kurs<b>today</b>.uz</span></a>
+    <a class="kt-logo kt-logo--foot" href="<?= $view->url($view->lang, '') ?>"><img src="/logo/logo-light-bg.svg" alt="KursToday" width="144" height="28"></a>
     <nav class="foot__links" aria-label="<?= $view->e($t['ccy_links']) ?>">
       <b><?= $view->e($t['ccy_links']) ?>:</b>
       <?php foreach ($ccys as $code): ?>

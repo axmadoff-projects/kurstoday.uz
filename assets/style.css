@@ -42,18 +42,15 @@ h2 { font-size: clamp(24px, 3vw, 32px); font-weight: 800; }
 @keyframes grid { to { background-position: 28px 28px; } }
 @keyframes sweep { 0%, 30% { left: -30%; } 100% { left: 130%; } }
 .top__in, .marquee { position: relative; z-index: 1; }
-.top__in { display: flex; align-items: center; gap: 28px; height: 66px; }
-.logo { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 700; font-size: 20px; letter-spacing: -0.03em; }
-.logo__mark { width: 32px; height: 32px; }
-.logo b { color: var(--blue); font-weight: 800; }
-.top .logo { color: #fff; }
-.top .logo b { color: var(--green-bright); }
-.logo:hover .logo__mark { transform: rotate(-8deg) scale(1.06); }
-.logo__mark { transition: transform .3s cubic-bezier(.3,1.4,.5,1); }
-.logo--small { font-size: 17px; }
+.top__in { display: flex; align-items: center; gap: 20px; height: 66px; }
+.kt-logo { display: inline-flex; align-items: center; flex: none; line-height: 0; }
+.kt-logo img { display: block; height: 34px; width: auto; transition: transform .3s cubic-bezier(.3,1.4,.5,1); transform-origin: 17px 50%; }
+.kt-logo:hover img { transform: scale(1.04); }
+.kt-logo__mark { display: none !important; }
+.kt-logo--foot img { height: 28px; }
 .nav { display: flex; gap: 6px; margin-right: auto; }
 .nav { margin-right: 0; }
-.nav a { text-decoration: none; color: rgba(255,255,255,.82); font-weight: 600; font-size: 15px; padding: 8px 12px; border-radius: 10px; transition: background .2s, color .2s; }
+.nav a { text-decoration: none; color: rgba(255,255,255,.82); font-weight: 600; font-size: 15px; padding: 8px 10px; white-space: nowrap; border-radius: 10px; transition: background .2s, color .2s; }
 .nav a:hover { background: rgba(255,255,255,.12); color: #fff; }
 .live { margin-left: auto; white-space: nowrap; display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-size: 13px; color: rgba(255,255,255,.8); background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.18); padding: 7px 14px; border-radius: 999px; backdrop-filter: blur(6px); transition: background .2s; }
 .live:hover { background: rgba(255,255,255,.18); }
@@ -337,7 +334,7 @@ h1 { background: linear-gradient(90deg, var(--ink) 0%, var(--ink) 55%, var(--blu
   .block__head .share span { display: none; }
   .live > span:not(.dot):not(.live__k):last-child, .live__sep { display: none; }
   .live { padding: 6px 10px; gap: 6px; }
-  .top .logo span { display: none; }
+  .top .kt-logo img { height: 28px; }
 }
 
 /* Bank history */
@@ -443,4 +440,12 @@ h1 { background: linear-gradient(90deg, var(--ink) 0%, var(--ink) 55%, var(--blu
   .near li { grid-template-columns: minmax(0, 1fr) auto; }
   .near li .btn-s--g { grid-column: 2; }
   .near li > div { grid-row: span 2; }
+}
+@media (max-width: 420px) {
+  .top .kt-logo__full { display: none; }
+  .top .kt-logo__mark { display: block !important; }
+}
+@media (max-width: 1080px) and (min-width: 961px) {
+  .live > span:not(.dot):not(.live__k):last-child, .live__sep { display: none; }
+  .nav a { padding: 8px 8px; }
 }
