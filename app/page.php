@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/logo.php';
 /** @var View $view */
 $t = $view->t;
 $cbu = $view->cbu();
@@ -42,8 +43,7 @@ $initial = $view->banksBySell($first);
 <header class="top">
   <div class="wrap top__in">
     <a class="kt-logo" href="<?= $view->url($view->lang, '') ?>" aria-label="<?= $view->e($view->lang === 'ru' ? 'KursToday — главная' : 'KursToday — bosh sahifa') ?>">
-      <img class="kt-logo__full" src="/logo/logo-dark-bg.svg" alt="KursToday" width="175" height="34">
-      <img class="kt-logo__mark" src="/logo/mark-header.svg" alt="" width="34" height="34">
+      <?= kt_logo() ?>
     </a>
     <nav class="nav" aria-label="Menu">
       <a href="#banks"><?= $view->e($t['nav_banks']) ?></a>
@@ -284,7 +284,7 @@ $initial = $view->banksBySell($first);
 
 <footer class="foot">
   <div class="wrap foot__in">
-    <a class="kt-logo kt-logo--foot" href="<?= $view->url($view->lang, '') ?>"><img src="/logo/logo-light-bg.svg" alt="KursToday" width="144" height="28"></a>
+    <a class="kt-logo kt-logo--foot" href="<?= $view->url($view->lang, '') ?>" aria-label="KursToday"><?= kt_logo() ?></a>
     <nav class="foot__links" aria-label="<?= $view->e($t['ccy_links']) ?>">
       <b><?= $view->e($t['ccy_links']) ?>:</b>
       <?php foreach ($ccys as $code): ?>
