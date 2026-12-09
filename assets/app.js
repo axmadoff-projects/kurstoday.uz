@@ -331,6 +331,15 @@
     if (row) row.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'center' });
   });
 
+  // Next scheduled refresh: cron runs at :00 and :30 Tashkent time.
+  (function nextUpdate() {
+    var els = document.querySelectorAll('.js-next'); if (!els.length) return;
+    var slot = 1800000, next = Math.ceil((Date.now() + 1) / slot) * slot;
+    var t = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' }).format(new Date(next));
+    els.forEach(function (el) { el.textContent = ' · ' + tr(T.next_upd, { t: t }); });
+    setTimeout(nextUpdate, next - Date.now() + 1000);
+  })();
+
   // ---------- analytics ----------
   var AI = { tab: 'sum', live: false };
   function cbuSeries(code) {

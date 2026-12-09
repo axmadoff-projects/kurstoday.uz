@@ -84,7 +84,7 @@ $initial = $view->banksBySell($first);
     <div class="hero__fx" aria-hidden="true"><?php foreach (['$', '€', '₽', '£', '₸', '¥', '$', '€', '₽', '£'] as $i => $g): ?><span style="--i:<?= $i ?>"><?= $g ?></span><?php endforeach; ?></div>
     <div class="wrap hero__in">
       <div class="hero__head">
-        <p class="eyebrow"><span class="dot"></span><?= $view->e($t['updated']) ?> <?= $view->e($view->time($view->data['checked'] ?? null)) ?></p>
+        <p class="eyebrow"><span class="dot"></span><?= $view->e($t['updated']) ?> <?= $view->e($view->time($view->data['checked'] ?? null)) ?><span class="js-next"></span></p>
         <h1><?= $view->e($view->meta('h1')) ?></h1>
         <?php if ($ccys): $usd = $view->bestOf($first); ?>
         <ul class="hstat">
