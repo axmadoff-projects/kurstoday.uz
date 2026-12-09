@@ -15,6 +15,7 @@ if (PHP_SAPI !== 'cli') {
 require __DIR__ . '/../app/Http.php';
 require __DIR__ . '/../app/Sources.php';
 require __DIR__ . '/../app/Store.php';
+require __DIR__ . '/../app/Branches.php';
 $config = require __DIR__ . '/../app/config.php';
 
 $store = new Store($config['storage']);
@@ -70,6 +71,33 @@ try {
     $store->save($history, 'history');
 } catch (Throwable $e) {
     $data['errors'][] = 'history: ' . $e->getMessage();
+}
+
+// Bank branches from OpenStreetMap: refreshed once a week.
+$branchFile = $config['storage'] . '/branches.json';
+if (!is_file($branchFile) || filemtime($branchFile) < time() - $config['branches_max_age']) {
+    try {
+        $list = null;
+        $fails = [];
+        foreach ($config['sources']['overpass'] as $endpoint) {
+            try {
+                $list = Branches::parse(Http::post($endpoint, ['data' => Branches::QUERY], $config));
+                break;
+            } catch (Throwable $e) {
+                $fails[] = parse_url($endpoint, PHP_URL_HOST) . ': ' . $e->getMessage();
+            }
+        }
+        if ($list === null) {
+            throw new RuntimeException(implode('; ', $fails));
+        }
+        $store->save(['updated' => $now, 'items' => $list], 'branches');
+    } catch (Throwable $e) {
+        $data['errors'][] = 'branches: ' . $e->getMessage();
+        if (!is_file($branchFile)) {
+            $store->save(['updated' => null, 'items' => []], 'branches');
+        }
+        touch($branchFile, time() - $config['branches_max_age'] + 6 * 3600); // retry in 6 hours, not every run
+    }
 }
 
 $data['checked'] = $now;

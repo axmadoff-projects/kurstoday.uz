@@ -3,9 +3,17 @@ declare(strict_types=1);
 
 final class Http
 {
-    public static function get(string $url, array $config): string
+    public static function post(string $url, array $fields, array $config, int $timeout = 150): string
+    {
+        return self::get($url, ['http_timeout' => $timeout] + $config, http_build_query($fields));
+    }
+
+    public static function get(string $url, array $config, ?string $postBody = null): string
     {
         $ch = curl_init($url);
+        if ($postBody !== null) {
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $postBody);
+        }
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => true,

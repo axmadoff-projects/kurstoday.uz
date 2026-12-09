@@ -13,12 +13,19 @@ return [
         // %s = Y-m-d
         'cbu_by_date' => 'https://cbu.uz/uz/arkhiv-kursov-valyut/json/all/%s/',
         'bank' => 'https://bank.uz/currency',
+        // Overpass mirrors, tried in order.
+        'overpass' => [
+            'https://overpass-api.de/api/interpreter',
+            'https://overpass.private.coffee/api/interpreter',
+            'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+        ],
     ],
     // CBU history for charts: days kept, and how many missing days to backfill per cron run.
     'history_days'     => 30,
     'history_backfill' => 8,
     // How long per-bank rate changes are kept (seconds): one week.
     'bank_history_seconds' => 7 * 86400,
+    'branches_max_age' => 7 * 86400,
     'http_timeout' => 20,
     'user_agent'   => 'Mozilla/5.0 (compatible; KursTodayBot/1.0; +https://kurstoday.uz)',
     // Drop a bank quote that sells below / buys above the CBU rate by more than this share (source errors).

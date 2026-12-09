@@ -44,6 +44,7 @@ $initial = $view->banksBySell($first);
     </a>
     <nav class="nav" aria-label="Menu">
       <a href="#banks"><?= $view->e($t['nav_banks']) ?></a>
+      <a href="#map"><?= $view->e($t['map_title']) ?></a>
       <a href="#conv"><?= $view->e($t['nav_conv']) ?></a>
       <a href="#cbu"><?= $view->e($t['nav_cbu']) ?></a>
     </nav>
@@ -182,6 +183,24 @@ $initial = $view->banksBySell($first);
     </div>
     <p class="hint"><?= $view->e($t['hist_hint']) ?></p>
     <button type="button" class="more" id="b-more" hidden></button>
+  </section>
+  <?php endif; ?>
+
+  <?php if ($ccys): ?>
+  <section class="wrap block" id="map" aria-labelledby="map-h" hidden>
+    <div class="block__head">
+      <div>
+        <h2 id="map-h"><?= $view->e($t['map_title']) ?></h2>
+        <p class="block__sub" id="m-sub"><?= $view->e($t['map_lead']) ?></p>
+      </div>
+      <button type="button" class="locate" id="m-locate">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        <span><?= $view->e($t['map_locate']) ?></span></button>
+    </div>
+    <div class="mapbox reveal">
+      <div id="m-map" class="mapbox__map" role="region" aria-label="<?= $view->e($t['map_title']) ?>"></div>
+      <ol class="mapbox__list" id="m-list"></ol>
+    </div>
   </section>
   <?php endif; ?>
 

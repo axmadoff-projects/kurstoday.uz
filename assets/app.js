@@ -167,6 +167,7 @@
     var st = stats(list);
     renderFinder(list, st);
     renderList(list, st);
+    if (typeof drawMap === 'function' && M && M.map) drawMap();
   }
 
   // ---------- events ----------
@@ -283,6 +284,111 @@
   document.addEventListener('keydown', function (e) {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('#b-list .row[data-slug]')) { e.preventDefault(); e.target.click(); }
   });
+
+
+  // ---------- branch map ----------
+  var M = { items: null, map: null, layer: null, me: null, markers: [] };
+  function loadScript(src) { return new Promise(function (ok, no) { var el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = no; document.head.appendChild(el); }); }
+  function loadLeaflet() {
+    if (window.L) return Promise.resolve();
+    var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/assets/vendor/leaflet/leaflet.css'; document.head.appendChild(css);
+    return loadScript('/assets/vendor/leaflet/leaflet.js');
+  }
+  function km(a, b) {
+    var R = 6371, dLat = (b[0] - a[0]) * Math.PI / 180, dLon = (b[1] - a[1]) * Math.PI / 180;
+    var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a[0] * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.asin(Math.sqrt(x));
+  }
+  // Quote of a branch's bank for the current currency and action.
+  function quoteMap() {
+    var q = {}; banksOf(S.ccy).forEach(function (b) { q[b.slug] = b; });
+    return q;
+  }
+  function drawMap() {
+    if (!M.map) return;
+    var q = quoteMap(), st = stats(ranked());
+    var vals = Object.keys(q).map(function (k) { return keyOf(q[k]); }).filter(function (v) { return v != null; });
+    var worst = st.worst, best = st.best;
+    M.layer.clearLayers(); M.markers = [];
+    M.items.forEach(function (it) {
+      var b = q[it.slug], k = b ? keyOf(b) : null;
+      // 0 = best, 1 = worst
+      var pos = k == null || best == null || worst === best ? 1 : Math.abs(k - best) / Math.abs(worst - best);
+      var isBest = k != null && k === best;
+      var color = k == null ? '#a9b4c8' : isBest ? '#0e9f55' : pos < .35 ? '#1652f0' : pos < .7 ? '#6b8cf5' : '#b9c7f3';
+      var m = L.circleMarker([it.lat, it.lon], { radius: isBest ? 9 : 6, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 });
+      var name = b ? b.name : it.name;
+      var dest = it.lat + ',' + it.lon;
+      m.bindPopup('<div class="pop"><b>' + esc(name) + '</b>' + (it.addr ? '<span class="muted">' + esc(it.addr) + '</span>' : '') +
+        '<div class="r' + (isBest ? ' best' : '') + '">' + (k == null ? esc(T.no_quote) : rate(k) + ' ' + esc(T.sum)) + '</div>' +
+        (k != null ? '<div class="muted">' + esc(T.col_total) + ': ' + money(S.amount * k, 'UZS') + '</div>' : '') +
+        '<a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + dest + '">' + esc(T.map_route) + ' · Google</a>' +
+        '<a target="_blank" rel="noopener" href="https://yandex.uz/maps/?rtext=~' + dest + '&rtt=auto">Yandex</a></div>');
+      m.addTo(M.layer);
+      if (isBest) m.bringToFront();
+      M.markers.push({ m: m, it: it, k: k, isBest: isBest, name: name });
+    });
+    listNear();
+  }
+  // Side list: branches near the map centre (or the user), best quote first, then distance.
+  function listNear() {
+    var c = M.me || [M.map.getCenter().lat, M.map.getCenter().lng];
+    var near = M.markers.filter(function (x) { return x.k != null; })
+      .map(function (x) { x.d = km(c, [x.it.lat, x.it.lon]); return x; })
+      .filter(function (x) { return x.d < 5; })
+      .sort(function (a, b) { return better(a.k, b.k) || a.d - b.d; })
+      .slice(0, 12);
+    $('m-list').innerHTML = '<li class="head">' + esc(T.map_near) + ' · ' + S.ccy + '</li>' + near.map(function (x, i) {
+      return '<li data-i="' + M.markers.indexOf(x) + '"><b>' + esc(x.name) + '</b><span class="r' + (x.isBest ? ' best' : '') + '">' + rate(x.k) + '</span>' +
+        '<small>' + (x.it.addr ? esc(x.it.addr) + ' · ' : '') + fmt(x.d, 1) + ' ' + esc(T.map_km) + '</small></li>';
+    }).join('');
+  }
+  function initMap() {
+    if (M.map) return;
+    loadLeaflet().then(function () {
+      M.map = L.map('m-map', { scrollWheelZoom: false, preferCanvas: true }).setView([41.3111, 69.2797], 12);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        maxZoom: 19, subdomains: 'abcd',
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+      }).addTo(M.map);
+      M.layer = L.layerGroup().addTo(M.map);
+      M.map.on('moveend', function () { if (!M.me) listNear(); });
+      drawMap();
+    });
+  }
+  var mapSec = $('map');
+  if (mapSec) {
+    fetch('/api/branches.php').then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.items || !d.items.length) return;
+      M.items = d.items;
+      mapSec.hidden = false;
+      if ('IntersectionObserver' in window) {
+        var mo = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { mo.disconnect(); initMap(); } }, { rootMargin: '300px' });
+        mo.observe(mapSec);
+      } else initMap();
+    }).catch(function () {});
+    $('m-list').addEventListener('click', function (e) {
+      var li = e.target.closest('li[data-i]'); if (!li) return;
+      var x = M.markers[+li.dataset.i]; M.map.setView([x.it.lat, x.it.lon], 16); x.m.openPopup();
+    });
+    $('m-locate').addEventListener('click', function () {
+      var btn = this;
+      if (!navigator.geolocation) { $('m-sub').textContent = T.map_denied; return; }
+      btn.classList.add('is-busy');
+      initMap();
+      navigator.geolocation.getCurrentPosition(function (p) {
+        btn.classList.remove('is-busy');
+        M.me = [p.coords.latitude, p.coords.longitude];
+        var go = function () {
+          if (!M.map) return setTimeout(go, 100);
+          M.map.setView(M.me, 14);
+          L.marker(M.me, { icon: L.divIcon({ className: '', html: '<div class="me-dot"></div>', iconSize: [16, 16] }) }).addTo(M.map);
+          listNear();
+        };
+        go();
+      }, function () { btn.classList.remove('is-busy'); $('m-sub').textContent = T.map_denied; }, { enableHighAccuracy: true, timeout: 10000 });
+    });
+  }
 
   // ---------- converter ----------
   function bestRate(ccy, side) { // side: 'buy' (bank buys from you, max) or 'sell' (bank sells to you, min)

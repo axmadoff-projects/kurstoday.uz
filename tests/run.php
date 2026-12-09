@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/../app/Sources.php';
 require __DIR__ . '/../app/Store.php';
 require __DIR__ . '/../app/View.php';
+require __DIR__ . '/../app/Branches.php';
 
 $fail = 0;
 function check(bool $ok, string $msg): void { global $fail; echo ($ok ? "ok   " : "FAIL ") . $msg . "\n"; if (!$ok) $fail++; }
@@ -40,6 +41,13 @@ $bh = Sources::addBankSnapshot($bh, ['USD' => ['a' => ['buy' => 1.0, 'sell' => 2
 check(count($bh['USD']['a']) === 1, 'bank history: unchanged quote is not stored twice');
 $bh = Sources::addBankSnapshot($bh, ['USD' => ['a' => ['buy' => 1.5, 'sell' => 2.0]]], 1200, 100);
 check($bh['USD']['a'] === [[1000, 1, 2], [1200, 1.5, 2.0]], 'bank history: change appended, old start kept as baseline');
+$br = Branches::parse(file_get_contents(__DIR__ . '/fixtures/overpass.json'));
+$slugs = array_count_values(array_column($br, 'slug'));
+check(!isset($slugs['']) && count($br) > 40 && count($br) < 62, 'branches: shops dropped, banks kept');
+check(Branches::matchSlug(['name' => 'Капиталбанк']) === 'kapitalbank' && Branches::matchSlug(['name' => 'НБУ']) === 'nbu'
+    && Branches::matchSlug(['brand' => 'Asaka Bank']) === 'asaka-bank' && Branches::matchSlug(['name' => 'Some Shop']) === null, 'branches: name matching (Latin and Cyrillic)');
+$way = array_values(array_filter($br, fn($b) => $b['name'] === 'Asakabank filiali'));
+check($way && $way[0]['lat'] === 41.31, 'branches: ways use their centre');
 ob_start(); require __DIR__ . '/../app/page.php'; $html = ob_get_clean();
 check(str_contains($html, 'Банки по выгодности') && str_contains($html, 'id="finder"') && substr_count($html, 'class="row"') === 3, 'page renders finder and 3 USD rows');
 
