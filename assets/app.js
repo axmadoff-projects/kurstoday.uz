@@ -1,6 +1,8 @@
 (function () {
   'use strict';
   var D = window.KURS || {};
+  // When rates were last checked, "21:00" in Tashkent time: shown next to each bank's source.
+  var SRC_TIME = D.checked ? new Date(D.checked).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' }) : '';
   var T = D.t || {};
   var $ = function (id) { return document.getElementById(id); };
   var LIMIT = 10;
@@ -47,7 +49,7 @@
     group.querySelectorAll('[role="radio"]').forEach(function (b) { b.setAttribute('aria-checked', b === btn ? 'true' : 'false'); });
   }
   function banksOf(ccy) {
-    return (D.banks[ccy] || []).map(function (b) { return { name: b[0], buy: b[1], sell: b[2], slug: b[3] }; });
+    return (D.banks[ccy] || []).map(function (b) { return { name: b[0], buy: b[1], sell: b[2], slug: b[3], site: !!b[4] }; });
   }
 
   // ---------- state ----------
@@ -137,9 +139,11 @@
       };
       return '<div class="row' + (isTop ? ' row--top' : '') + (k == null ? ' row--dim' : '') + (S.open === b.slug ? ' is-open' : '') + '" data-key="' + esc(b.name) + '" data-slug="' + esc(b.slug) + '" tabindex="0" role="button" aria-expanded="' + (S.open === b.slug) + '">' +
         '<span class="row__rank">' + rank + '</span>' +
-        '<span class="row__bank">' + avatar(b.name) + '<span>' + esc(b.name) +
+        '<span class="row__bank">' + avatar(b.name) + '<span class="row__who"><span class="row__nm">' + esc(b.name) +
           (isTop ? '<span class="tag tag--best">' + esc(T.best_badge) + '</span>' : '') +
-          (isFair && !isTop ? '<span class="tag tag--fair">' + esc(T.fair_badge) + '</span>' : '') + '</span></span>' +
+          (isFair && !isTop ? '<span class="tag tag--fair">' + esc(T.fair_badge) + '</span>' : '') + '</span>' +
+          '<small class="src' + (b.site ? ' src--site' : '') + '" title="' + esc(b.site ? T.src_site_t : T.src_agg_t) + '">' +
+            (b.site ? '<i aria-hidden="true"></i>' + esc(T.src_site) : 'bank.uz') + (SRC_TIME ? ' · ' + SRC_TIME : '') + '</small></span></span>' +
         cell(b.buy, 'buy') + cell(b.sell, 'sell') +
         '<span class="num hide-s">' + (b.spread == null ? '—' : rate(b.spread)) + '</span>' +
         '<span class="row__total">' + (total == null ? '—' : '<b>' + fmt(total, dec) + '</b>' + (diff > 0.004 ? '<small>' + sign + fmt(diff, dec) + '</small>' : '')) + '</span>' +
