@@ -39,7 +39,7 @@ $initial = $view->banksBySell($first);
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="<?= $asset('style.css') ?>">
 </head>
-<body data-ccy="<?= $view->e($first) ?>">
+<body id="top" data-ccy="<?= $view->e($first) ?>">
 <header class="top">
   <div class="wrap top__in">
     <a class="kt-logo" href="<?= $view->url($view->lang, '') ?>" aria-label="<?= $view->e($view->lang === 'ru' ? 'KursToday — главная' : 'KursToday — bosh sahifa') ?>">
@@ -48,7 +48,7 @@ $initial = $view->banksBySell($first);
     <nav class="nav" aria-label="Menu">
       <a href="#banks"><?= $view->e($t['nav_banks']) ?></a>
       <a href="#map"><?= $view->e($t['map_title']) ?></a>
-      <a href="#spread"><?= $view->e($t['nav_spread']) ?></a>
+      <a href="#spread"><?= $view->e($t['nav_ai']) ?></a>
       <a href="#cbu"><?= $view->e($t['nav_cbu']) ?></a>
     </nav>
     <?php if ($ccys): $bu = $view->bestOf($first); ?>
@@ -218,12 +218,14 @@ $initial = $view->banksBySell($first);
   <?php endif; ?>
 
   <?php if ($cbu): ?>
-  <section class="band" id="spread" aria-labelledby="spread-h">
-    <div class="wrap spread">
+  <section class="band ai" id="spread" aria-labelledby="ai-h">
+    <span class="ai__aurora" aria-hidden="true"></span>
+    <div class="wrap ai__in">
       <div class="block__head">
         <div>
-          <h2 id="spread-h"><?= $view->e($t['sp_title']) ?></h2>
-          <p class="block__sub" id="sp-sub"><?= $view->e($t['sp_lead']) ?></p>
+          <p class="ai__badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l1.8 5.4L19 9l-5.2 1.6L12 16l-1.8-5.4L5 9l5.2-1.6zM19 14l.9 2.6L22 17.5l-2.1.9L19 21l-.9-2.6L16 17.5l2.1-.9z"/></svg><?= $view->e($t['ai_badge']) ?></p>
+          <h2 id="ai-h"><?= $view->e($t['ai_title']) ?></h2>
+          <p class="block__sub"><?= $view->e($t['ai_lead']) ?></p>
         </div>
         <div class="seg seg--sm seg--dark js-mode" role="radiogroup">
           <span class="seg__thumb" aria-hidden="true"></span>
@@ -231,15 +233,57 @@ $initial = $view->banksBySell($first);
           <button type="button" role="radio" aria-checked="false" data-mode="sell"><?= $view->e($t['want_sell']) ?></button>
         </div>
       </div>
-      <div class="sp reveal">
-        <div class="sp__axis" id="sp-axis"><div class="sp__track"></div></div>
-        <div class="sp__scale"><span id="sp-lo"></span><span id="sp-hi"></span></div>
+      <div class="ai__tabs" role="tablist" id="ai-tabs">
+        <?php foreach (['sum' => 'ai_t_sum', 'spread' => 'ai_t_spread', 'trend' => 'ai_t_trend', 'rank' => 'ai_t_rank', 'gap' => 'ai_t_gap'] as $k => $lbl): ?>
+          <button type="button" role="tab" id="ai-tab-<?= $k ?>" aria-controls="ai-<?= $k ?>" aria-selected="<?= $k === 'sum' ? 'true' : 'false' ?>" data-tab="<?= $k ?>"><?= $view->e($t[$lbl]) ?></button>
+        <?php endforeach; ?>
+        <span class="ai__ink" aria-hidden="true"></span>
       </div>
-      <ul class="sp__kpi reveal">
-        <li><span><?= $view->e($t['sp_gap']) ?></span><b id="sp-gap">—</b><small id="sp-gap-n"></small></li>
-        <li><span><?= $view->e($t['sp_avg']) ?></span><b id="sp-avg">—</b><small id="sp-avg-n"></small></li>
-        <li><span><?= $view->e($t['sp_near']) ?></span><b id="sp-near">—</b><small id="sp-near-n"></small></li>
-      </ul>
+
+      <div class="ai__panel" role="tabpanel" id="ai-sum" aria-labelledby="ai-tab-sum">
+        <div class="ai__sum">
+          <div class="ai__card ai__story"><ul id="ai-story"></ul></div>
+          <div class="ai__card ai__gauge">
+            <p class="ai__cap"><?= $view->e($t['ai_gauge']) ?></p>
+            <svg viewBox="0 0 200 120" aria-hidden="true">
+              <defs><linearGradient id="ai-g" x1="0" x2="1"><stop offset="0" stop-color="#3ddc84"/><stop offset=".5" stop-color="#ffd27a"/><stop offset="1" stop-color="#ff8a80"/></linearGradient></defs>
+              <path d="M20 105A80 80 0 0 1 180 105" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="14" stroke-linecap="round"/>
+              <path id="ai-arc" d="M20 105A80 80 0 0 1 180 105" fill="none" stroke="url(#ai-g)" stroke-width="14" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>
+              <g id="ai-needle" style="transform: rotate(-90deg)"><line x1="100" y1="105" x2="100" y2="38" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle cx="100" cy="105" r="8" fill="#fff"/></g>
+            </svg>
+            <p class="ai__gv"><b id="ai-gv">—</b><span id="ai-gt"></span></p>
+            <p class="ai__gs"><span id="ai-gmin"></span><span id="ai-gmax"></span></p>
+          </div>
+        </div>
+        <ul class="sp__kpi">
+          <li><span><?= $view->e($t['sp_gap']) ?></span><b id="sp-gap">—</b><small id="sp-gap-n"></small></li>
+          <li><span><?= $view->e($t['sp_avg']) ?></span><b id="sp-avg">—</b><small id="sp-avg-n"></small></li>
+          <li><span><?= $view->e($t['sp_near']) ?></span><b id="sp-near">—</b><small id="sp-near-n"></small></li>
+        </ul>
+      </div>
+
+      <div class="ai__panel" role="tabpanel" id="ai-spread" aria-labelledby="ai-tab-spread" hidden>
+        <p class="ai__hint"><?= $view->e($t['sp_lead']) ?></p>
+        <div class="sp">
+          <div class="sp__axis" id="sp-axis"><div class="sp__track"></div></div>
+          <div class="sp__scale"><span id="sp-lo"></span><span id="sp-hi"></span></div>
+        </div>
+      </div>
+
+      <div class="ai__panel" role="tabpanel" id="ai-trend" aria-labelledby="ai-tab-trend" hidden>
+        <p class="ai__hint"><?= $view->e($t['ai_trend_lead']) ?></p>
+        <div class="ai__card"><div class="tr" id="ai-trend-list"></div></div>
+      </div>
+
+      <div class="ai__panel" role="tabpanel" id="ai-rank" aria-labelledby="ai-tab-rank" hidden>
+        <p class="ai__hint"><?= $view->e($t['ai_rank_lead']) ?></p>
+        <div class="ai__card"><ol class="bars" id="ai-rank-list"></ol></div>
+      </div>
+
+      <div class="ai__panel" role="tabpanel" id="ai-gap" aria-labelledby="ai-tab-gap" hidden>
+        <p class="ai__hint" id="ai-gap-lead"></p>
+        <div class="ai__card"><ol class="bars bars--gap" id="ai-gap-list"></ol></div>
+      </div>
     </div>
   </section>
 
@@ -288,16 +332,39 @@ $initial = $view->banksBySell($first);
 </main>
 
 <footer class="foot">
-  <div class="wrap foot__in">
-    <a class="kt-logo kt-logo--foot" href="<?= $view->url($view->lang, '') ?>" aria-label="KursToday"><?= kt_logo() ?></a>
-    <nav class="foot__links" aria-label="<?= $view->e($t['ccy_links']) ?>">
-      <b><?= $view->e($t['ccy_links']) ?>:</b>
+  <span class="foot__aurora" aria-hidden="true"></span>
+  <div class="wrap foot__top">
+    <div class="foot__brand">
+      <a class="kt-logo kt-logo--dark" href="<?= $view->url($view->lang, '') ?>" aria-label="KursToday"><?= kt_logo() ?></a>
+      <p><?= $view->e($view->tr('lead', ['n' => $nBanks])) ?></p>
+      <p class="foot__live"><span class="dot"></span><?= $view->e($t['updated']) ?> <?= $view->e($view->time($view->data['checked'] ?? null)) ?></p>
+    </div>
+    <nav class="foot__col" aria-label="<?= $view->e($t['ccy_links']) ?>">
+      <b><?= $view->e($t['ccy_links']) ?></b>
       <?php foreach ($ccys as $code): ?>
         <a href="<?= $view->url($view->lang, $code) ?>"><?= $flag($code) ?> <?= $view->e($view->tr('ccy_h1', ['name' => $t['ccy_names'][$code] ?? $code, 'gen' => $t['ccy_gen'][$code] ?? $code])) ?></a>
       <?php endforeach; ?>
     </nav>
+    <nav class="foot__col" aria-label="<?= $view->e($t['foot_nav']) ?>">
+      <b><?= $view->e($t['foot_nav']) ?></b>
+      <a href="#banks"><?= $view->e($t['nav_banks']) ?></a>
+      <a href="#map"><?= $view->e($t['map_title']) ?></a>
+      <a href="#spread"><?= $view->e($t['nav_ai']) ?></a>
+      <a href="#cbu"><?= $view->e($t['nav_cbu']) ?></a>
+      <a href="<?= $view->url($view->lang === 'ru' ? 'uz' : 'ru', $view->pageCcy) ?>"><?= $view->lang === 'ru' ? 'O‘zbekcha' : 'Русский' ?></a>
+    </nav>
+    <div class="foot__col foot__rates">
+      <b><?= $view->e($t['cbu_on']) ?> · <?= $view->e($view->dateLong($today)) ?></b>
+      <?php foreach ($view->config['cbu_cards'] as $code): if (!isset($cbu[$code])) continue; $c = $cbu[$code]; $d = (float) $c['diff']; ?>
+        <span class="foot__rate"><?= $flag($code) ?><em><?= $code ?></em><b><?= $view->rate($c['rate'] / max(1, $c['nominal'])) ?></b><i class="<?= $d > 0 ? 'up' : ($d < 0 ? 'down' : 'flat') ?>"><?= $d > 0 ? '▲' : ($d < 0 ? '▼' : '•') ?> <?= $view->rate(abs($d)) ?></i></span>
+      <?php endforeach; ?>
+    </div>
+  </div>
+  <div class="foot__big" aria-hidden="true"><?= kt_word('foot__word') ?></div>
+  <div class="wrap foot__bot">
     <p><?= $view->e($t['sources']) ?></p>
-    <p class="muted">© <?= date('Y') ?> kurstoday.uz</p>
+    <p>© <?= date('Y') ?> kurstoday.uz</p>
+    <a class="foot__up" href="#top" aria-label="<?= $view->e($t['foot_up']) ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
   </div>
 </footer>
 <script>window.KURS = <?= $view->jsData() ?>;</script>

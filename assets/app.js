@@ -176,6 +176,7 @@
     renderFinder(list, st);
     renderList(list, st);
     renderSpread(list, st);
+    renderAI(list, st);
     if (typeof drawMap === 'function' && M && M.map) drawMap();
   }
 
@@ -329,6 +330,180 @@
     var row = document.querySelector('#b-list .row[data-slug="' + d.dataset.slug + '"]');
     if (row) row.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'center' });
   });
+
+  // ---------- analytics ----------
+  var AI = { tab: 'sum', live: false };
+  function cbuSeries(code) {
+    var out = []; (H.dates || []).forEach(function (d, i) { var v = (H[code] || [])[i]; if (v != null) out.push(v); });
+    return out;
+  }
+  function pct(a, b) { return b ? (a - b) / b * 100 : 0; }
+  function sgn(v, dec) { return (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v), dec); }
+  // Benefit index: for every currency and both actions, 100 = this bank has the best rate, 0 = the worst.
+  function bankIndex() {
+    var acc = {};
+    ccys.forEach(function (c) {
+      var bs = banksOf(c);
+      ['sell', 'buy'].forEach(function (side) {
+        var v = bs.map(function (b) { return b[side]; }).filter(function (x) { return x != null; });
+        if (v.length < 3) return;
+        var best = side === 'sell' ? Math.min.apply(null, v) : Math.max.apply(null, v);
+        var worst = side === 'sell' ? Math.max.apply(null, v) : Math.min.apply(null, v);
+        bs.forEach(function (b) {
+          if (b[side] == null) return;
+          var a = acc[b.slug] || (acc[b.slug] = { name: b.name, slug: b.slug, sum: 0, n: 0, wins: 0 });
+          a.sum += worst === best ? 100 : 100 * Math.abs(worst - b[side]) / Math.abs(worst - best);
+          a.n++; if (b[side] === best) a.wins++;
+        });
+      });
+    });
+    return Object.keys(acc).map(function (k) { var a = acc[k]; a.score = a.sum / a.n; return a; })
+      .filter(function (a) { return a.n >= 2; })
+      .sort(function (a, b) { return b.score - a.score || b.wins - a.wins; });
+  }
+  function bars(el, rows) {
+    el.innerHTML = rows.map(function (r, i) {
+      return '<li style="--w:' + Math.max(2, Math.min(100, r.w)).toFixed(1) + '%;--d:' + (i * 45) + 'ms" data-slug="' + esc(r.slug || '') + '">' +
+        '<span class="bars__n"><em>' + (i + 1) + '</em>' + esc(r.name) + (r.tag ? '<i>' + esc(r.tag) + '</i>' : '') + '</span>' +
+        '<span class="bars__t"><span class="bars__f"></span></span><b>' + r.v + '</b></li>';
+    }).join('');
+    el.classList.remove('go'); void el.offsetWidth; if (AI.live) el.classList.add('go');
+  }
+  function renderAI(list, st) {
+    if (!$('ai-story')) return;
+    var cbu = D.cbu[S.ccy] && D.cbu[S.ccy].r;
+    var name = (T.ccy_names || {})[S.ccy] || S.ccy;
+    var ok = list.filter(function (b) { return keyOf(b) != null; }).sort(function (a, b) { return better(keyOf(a), keyOf(b)); });
+    var lines = [];
+    if (ok.length) {
+      var ties = ok.filter(function (b) { return keyOf(b) === st.best; }).length - 1;
+      lines.push(['🏆', tr(T.ai_s_best, { mode: S.mode === 'buy' ? T.ai_m_buy : T.ai_m_sell, ccy: S.ccy, bank: ok[0].name, rate: rate(st.best) }) + (ties === 1 ? ' ' + T.ai_s_tie1 : ties > 1 ? ' ' + tr(T.ai_s_tie, { n: ties }) : '')]);
+      var gap = Math.abs(st.worst - st.best);
+      lines.push(['↔', tr(T.ai_s_gap, { gap: rate(gap), amt: fmt(1000, 0) + ' ' + S.ccy, x: money(gap * 1000, 'UZS') })]);
+      if (cbu) {
+        var avg = ok.reduce(function (a, b) { return a + keyOf(b); }, 0) / ok.length, dp = pct(avg, cbu);
+        var dir = S.mode === 'buy' ? (dp >= 0 ? T.ai_dearer : T.ai_cheaper) : (dp >= 0 ? T.ai_buy_hi : T.ai_buy_lo);
+        lines.push(['📊', tr(T.ai_s_avg, { ccy: S.ccy, p: fmt(Math.abs(dp), 2), dir: dir })]);
+      }
+    }
+    var ser = cbuSeries(S.ccy);
+    if (ser.length > 5) {
+      var now = ser[ser.length - 1], wk = ser[Math.max(0, ser.length - 6)], d = now - wk;
+      lines.push([d > 0 ? '📈' : d < 0 ? '📉' : '➖', tr(T.ai_s_week, { dir: d > 0 ? T.ai_up : d < 0 ? T.ai_down : T.ai_flat, d: rate(Math.abs(Math.round(d * 100) / 100)), p: fmt(Math.abs(pct(now, wk)), 2) })]);
+      var n = 0, up = ser[ser.length - 1] >= ser[ser.length - 2];
+      for (var i = ser.length - 1; i > 0 && (up ? ser[i] >= ser[i - 1] : ser[i] <= ser[i - 1]); i--) n++;
+      if (n >= 2) lines.push(['🔁', tr(T.ai_s_streak, { dir: up ? T.ai_grow : T.ai_fall, n: n })]);
+      var lo = Math.min.apply(null, ser), hi = Math.max.apply(null, ser), pos = hi > lo ? (now - lo) / (hi - lo) : .5;
+      lines.push(['🎯', tr(T.ai_s_range, { pos: pos > .75 ? T.ai_g_high : pos < .25 ? T.ai_g_low : T.ai_g_mid })]);
+      AI.gauge = { pos: pos, now: now, lo: lo, hi: hi };
+    } else AI.gauge = null;
+    var idx = bankIndex();
+    if (idx.length) lines.push(['⭐', tr(T.ai_s_leader, { bank: idx[0].name, score: fmt(idx[0].score, 0) })]);
+    var key = JSON.stringify(lines);
+    if (key !== AI.key) { AI.key = key; AI.lines = lines; if (AI.live) typeStory(); }
+    drawGauge();
+    // Trends of the CBU rate.
+    var tl = $('ai-trend-list');
+    if (tl) {
+      var codes = Object.keys(D.cbu || {}).filter(function (c) { return cbuSeries(c).length > 5; });
+      var rows = codes.map(function (c) {
+        var sr = cbuSeries(c), last = sr[sr.length - 1];
+        return { c: c, last: last, w: pct(last, sr[Math.max(0, sr.length - 6)]), m: pct(last, sr[0]), sr: sr };
+      });
+      var mx = Math.max.apply(null, rows.map(function (r) { return Math.max(Math.abs(r.w), Math.abs(r.m)); }).concat([0.1]));
+      var FL = { USD: 'us', EUR: 'eu', RUB: 'ru', GBP: 'gb', KZT: 'kz', CNY: 'cn', JPY: 'jp', CHF: 'ch' };
+      var bar = function (v) { return '<span class="tr__bar"><span class="tr__f ' + (v > 0 ? 'up' : 'down') + '" style="--w:' + (Math.abs(v) / mx * 50).toFixed(1) + '%"></span></span><b class="' + (v > 0 ? 'up' : v < 0 ? 'down' : '') + '">' + sgn(v, 2) + '%</b>'; };
+      tl.innerHTML = '<div class="tr__h"><span></span><span>' + esc(T.ai_7d) + '</span><span>' + esc(T.ai_30d) + '</span></div>' + rows.map(function (r, i) {
+        var lo = Math.min.apply(null, r.sr), hi = Math.max.apply(null, r.sr), sp = hi - lo || 1;
+        var pts = r.sr.map(function (v, k) { return (k / (r.sr.length - 1) * 100).toFixed(1) + ',' + (28 - (v - lo) / sp * 24).toFixed(1); }).join(' ');
+        return '<div class="tr__r" style="--d:' + i * 60 + 'ms"><span class="tr__c">' + (FL[r.c] ? '<img class="flag" src="/assets/flags/' + FL[r.c] + '.svg" alt="">' : '') + '<b>' + r.c + '</b><small>' + rate(r.last) + '</small>' +
+          '<svg viewBox="0 0 100 30" preserveAspectRatio="none"><polyline points="' + pts + '"/></svg></span>' +
+          '<span class="tr__v" data-l="' + esc(T.ai_7d) + '">' + bar(r.w) + '</span><span class="tr__v" data-l="' + esc(T.ai_30d) + '">' + bar(r.m) + '</span></div>';
+      }).join('');
+      tl.classList.remove('go'); void tl.offsetWidth; if (AI.live) tl.classList.add('go');
+    }
+    // Benefit ranking.
+    if ($('ai-rank-list')) bars($('ai-rank-list'), idx.slice(0, 10).map(function (a) {
+      return { name: a.name, slug: a.slug, w: a.score, v: fmt(a.score, 0), tag: a.wins ? tr(T.ai_best_n, { n: a.wins }) : '' };
+    }));
+    // Buy/sell gap for the current currency.
+    if ($('ai-gap-list')) {
+      $('ai-gap-lead').textContent = tr(T.ai_gap_lead, { ccy: S.ccy });
+      var g = banksOf(S.ccy).filter(function (b) { return b.buy != null && b.sell != null; })
+        .map(function (b) { return { name: b.name, slug: b.slug, p: (b.sell - b.buy) / b.sell * 100, d: b.sell - b.buy }; })
+        .sort(function (a, b) { return a.p - b.p; });
+      var gm = Math.max.apply(null, g.map(function (x) { return x.p; }).concat([0.01]));
+      bars($('ai-gap-list'), g.slice(0, 12).map(function (x) { return { name: x.name, slug: x.slug, w: x.p / gm * 100, v: fmt(x.p, 2) + '% · ' + rate(x.d) }; }));
+    }
+  }
+  function drawGauge() {
+    var g = AI.gauge, needle = $('ai-needle'); if (!needle) return;
+    var p = g && AI.live ? g.pos : 0;
+    needle.style.transform = 'rotate(' + (-90 + p * 180) + 'deg)';
+    $('ai-arc').setAttribute('stroke-dasharray', (p * 100).toFixed(1) + ' 100');
+    if (g) {
+      $('ai-gv').textContent = rate(Math.round(g.now * 100) / 100);
+      $('ai-gt').textContent = g.pos > .75 ? T.ai_g_high : g.pos < .25 ? T.ai_g_low : T.ai_g_mid;
+      $('ai-gmin').textContent = 'min ' + rate(Math.round(g.lo * 100) / 100);
+      $('ai-gmax').textContent = 'max ' + rate(Math.round(g.hi * 100) / 100);
+    }
+  }
+  // Story lines appear one by one, typed.
+  function typeStory() {
+    var ul = $('ai-story'); if (!ul) return;
+    var run = AI.run = (AI.run || 0) + 1;
+    ul.innerHTML = AI.lines.map(function (l) { return '<li><i>' + l[0] + '</i><span></span></li>'; }).join('');
+    var spans = ul.querySelectorAll('li span'), lis = ul.querySelectorAll('li');
+    if (REDUCED) { spans.forEach(function (sp, i) { sp.textContent = AI.lines[i][1]; lis[i].classList.add('in'); }); return; }
+    var li = 0, ch = 0;
+    (function tick() {
+      if (run !== AI.run || li >= spans.length) { if (lis[li - 1]) lis[li - 1].classList.add('done'); return; }
+      lis[li].classList.add('in');
+      var txt = AI.lines[li][1];
+      ch = Math.min(txt.length, ch + 3);
+      spans[li].textContent = txt.slice(0, ch);
+      if (ch >= txt.length) { lis[li].classList.add('done'); li++; ch = 0; setTimeout(tick, 160); } else setTimeout(tick, 14);
+    })();
+  }
+  var aiTabs = $('ai-tabs');
+  function moveInk() {
+    var b = aiTabs.querySelector('[aria-selected="true"]'), ink = aiTabs.querySelector('.ai__ink');
+    if (b && ink) { ink.style.width = b.offsetWidth + 'px'; ink.style.transform = 'translateX(' + b.offsetLeft + 'px)'; }
+  }
+  if (aiTabs) {
+    aiTabs.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-tab]'); if (!b) return;
+      AI.tab = b.dataset.tab;
+      aiTabs.querySelectorAll('[data-tab]').forEach(function (x) { x.setAttribute('aria-selected', x === b); });
+      document.querySelectorAll('.ai__panel').forEach(function (p) { p.hidden = p.id !== 'ai-' + AI.tab; });
+      moveInk();
+      aiTabs.scrollTo({ left: b.offsetLeft - (aiTabs.clientWidth - b.offsetWidth) / 2, behavior: REDUCED ? 'auto' : 'smooth' });
+      // Replay the panel's entrance.
+      var panel = $('ai-' + AI.tab);
+      panel.querySelectorAll('.bars, .tr').forEach(function (el) { el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); });
+      if (AI.tab === 'spread' && spAx && !spAx._live) { spAx._live = true; render(); }
+      if (AI.tab === 'sum') { drawGauge(); typeStory(); }
+    });
+    window.addEventListener('resize', moveInk);
+    setTimeout(moveInk, 50);
+    var aiSec = $('spread');
+    var go = function () {
+      AI.live = true; moveInk(); typeStory(); drawGauge();
+      document.querySelectorAll('.ai .bars, .ai .tr').forEach(function (el) { el.classList.add('go'); });
+    };
+    if ('IntersectionObserver' in window && !REDUCED) {
+      var aio = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { aio.disconnect(); go(); } }, { threshold: .25 });
+      aio.observe(aiSec);
+    } else go();
+    ['ai-rank-list', 'ai-gap-list'].forEach(function (id) {
+      $(id).addEventListener('click', function (e) {
+        var li = e.target.closest('li[data-slug]'); if (!li || !li.dataset.slug) return;
+        S.open = li.dataset.slug; S.all = true; render();
+        var row = document.querySelector('#b-list .row[data-slug="' + li.dataset.slug + '"]');
+        if (row) row.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'center' });
+      });
+    });
+  }
 
   // ---------- bank rate history ----------
   var RANGES = [['day', 1], ['week', 7], ['month', 30], ['quarter', 90], ['year', 365]];
