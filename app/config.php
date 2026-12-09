@@ -10,8 +10,13 @@ return [
     'cbu_cards'   => ['USD', 'EUR', 'RUB', 'GBP', 'KZT', 'CNY'],
     'sources' => [
         'cbu'  => 'https://cbu.uz/uz/arkhiv-kursov-valyut/json/',
+        // %s = Y-m-d
+        'cbu_by_date' => 'https://cbu.uz/uz/arkhiv-kursov-valyut/json/all/%s/',
         'bank' => 'https://bank.uz/currency',
     ],
+    // CBU history for charts: days kept, and how many missing days to backfill per cron run.
+    'history_days'     => 30,
+    'history_backfill' => 8,
     'http_timeout' => 20,
     'user_agent'   => 'Mozilla/5.0 (compatible; KursTodayBot/1.0; +https://kurstoday.uz)',
     // Data older than this (seconds) is shown with a "stale" warning.

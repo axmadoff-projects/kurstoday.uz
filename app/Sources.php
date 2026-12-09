@@ -97,6 +97,23 @@ final class Sources
         return $out;
     }
 
+    /**
+     * Adds one day of CBU rates to history and trims it.
+     * History shape: ['YYYY-MM-DD' => ['USD' => 12101.96, ...]] per 1 unit of currency.
+     * @param string[] $currencies
+     */
+    public static function addHistory(array $history, array $cbu, array $currencies, int $keepDays): array
+    {
+        foreach ($cbu as $c) {
+            if ($c['date'] === '' || !in_array($c['code'], $currencies, true)) {
+                continue;
+            }
+            $history[$c['date']][$c['code']] = round($c['rate'] / max(1, $c['nominal']), 4);
+        }
+        ksort($history);
+        return array_slice($history, -$keepDays, null, true);
+    }
+
     public static function parseNumber(string $s): ?float
     {
         // "12 070 сум", "152,50 сум", "12 070.5"

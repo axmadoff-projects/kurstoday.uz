@@ -8,12 +8,23 @@ final class View
         public array $t,
         public array $config,
         public ?array $data,
+        public array $history = [],
     ) {
     }
 
     public function e(?string $s): string
     {
         return htmlspecialchars((string) $s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    /** Translation with {placeholders}. */
+    public function tr(string $key, array $vars = []): string
+    {
+        $s = $this->t[$key] ?? $key;
+        foreach ($vars as $k => $v) {
+            $s = str_replace('{' . $k . '}', (string) $v, $s);
+        }
+        return $s;
     }
 
     public function num(?float $v, int $dec = 0): string
@@ -70,58 +81,73 @@ final class View
         return $this->lang === 'ru' ? $c['name_ru'] : $c['name_uz'];
     }
 
-    /**
-     * Bank rows for one currency with best flags.
-     * Best buy = highest price the bank pays you; best sell = lowest price you pay.
-     * @return array{rows: array, bestBuy: ?float, bestSell: ?float, bestBuyBank: ?string, bestSellBank: ?string}
-     */
-    public function bankTable(string $ccy): array
+    /** Currencies that have bank quotes, in config order. */
+    public function bankCurrencies(): array
     {
-        // JSON round-trip turns 12070.0 into int 12070: normalise to float for strict comparisons.
-        $banks = array_map(fn($b) => [
-            'name' => (string) $b['name'],
-            'buy'  => isset($b['buy']) ? (float) $b['buy'] : null,
-            'sell' => isset($b['sell']) ? (float) $b['sell'] : null,
-        ], $this->data['banks'][$ccy] ?? []);
-        $buys  = array_filter(array_column($banks, 'buy'), fn($v) => $v !== null);
-        $sells = array_filter(array_column($banks, 'sell'), fn($v) => $v !== null);
-        $bestBuy  = $buys ? max($buys) : null;
-        $bestSell = $sells ? min($sells) : null;
-
-        $rows = array_values($banks);
-        usort($rows, fn($a, $b) => strnatcasecmp($a['name'], $b['name']));
-
-        $find = function (?float $v, string $key) use ($rows): ?string {
-            foreach ($rows as $r) {
-                if ($v !== null && $r[$key] === $v) {
-                    return $r['name'];
-                }
-            }
-            return null;
-        };
-
-        return [
-            'rows'         => $rows,
-            'bestBuy'      => $bestBuy,
-            'bestSell'     => $bestSell,
-            'bestBuyBank'  => $find($bestBuy, 'buy'),
-            'bestSellBank' => $find($bestSell, 'sell'),
-        ];
+        return array_values(array_filter($this->config['currencies'], fn($c) => !empty($this->data['banks'][$c])));
     }
 
-    /** Compact data for the converter script. */
-    public function jsData(): string
+    /** @return list<array{slug:string, name:string, buy:?float, sell:?float}> */
+    public function banks(string $ccy): array
     {
+        // JSON round-trip turns 12070.0 into int 12070: normalise to float.
         $out = [];
-        foreach ($this->config['currencies'] as $ccy) {
-            $c = $this->cbu()[$ccy] ?? null;
-            $tb = $this->bankTable($ccy);
-            $out[$ccy] = [
-                'cbu'      => $c ? $c['rate'] / max(1, $c['nominal']) : null,
-                'bestBuy'  => $tb['bestBuy'],
-                'bestSell' => $tb['bestSell'],
+        foreach ($this->data['banks'][$ccy] ?? [] as $slug => $b) {
+            $out[] = [
+                'slug' => (string) $slug,
+                'name' => (string) $b['name'],
+                'buy'  => isset($b['buy']) ? (float) $b['buy'] : null,
+                'sell' => isset($b['sell']) ? (float) $b['sell'] : null,
             ];
         }
-        return json_encode($out, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
+        return $out;
+    }
+
+    /** Banks sorted for the default view (buying currency): cheapest seller first. */
+    public function banksBySell(string $ccy): array
+    {
+        $rows = $this->banks($ccy);
+        usort($rows, fn($a, $b) => ($a['sell'] ?? INF) <=> ($b['sell'] ?? INF) ?: strnatcasecmp($a['name'], $b['name']));
+        return $rows;
+    }
+
+    public function bankCount(): int
+    {
+        $all = [];
+        foreach ($this->config['currencies'] as $c) {
+            foreach ($this->data['banks'][$c] ?? [] as $slug => $_) {
+                $all[$slug] = true;
+            }
+        }
+        return count($all);
+    }
+
+    /** Everything the page script needs, as JSON. */
+    public function jsData(): string
+    {
+        $banks = [];
+        foreach ($this->bankCurrencies() as $ccy) {
+            $banks[$ccy] = array_map(fn($b) => [$b['name'], $b['buy'], $b['sell']], $this->banks($ccy));
+        }
+        $cbu = [];
+        foreach ($this->cbu() as $code => $c) {
+            $cbu[$code] = ['r' => round($c['rate'] / max(1, $c['nominal']), 6), 'd' => $c['diff']];
+        }
+        $dates = array_keys($this->history);
+        $hist = ['dates' => $dates];
+        foreach ($this->config['cbu_cards'] as $code) {
+            $hist[$code] = array_map(fn($d) => $this->history[$d][$code] ?? null, $dates);
+        }
+        $keys = ['col_bank', 'want_buy', 'want_sell', 'you_pay', 'you_get', 'rate_at', 'save_vs_worst', 'best_badge', 'fair_badge',
+                 'no_quote', 'no_results', 'show_all', 'show_less', 'sum', 'col_buy', 'col_sell', 'col_spread',
+                 'col_total', 'buy_hint', 'sell_hint', 'spread_hint', 'cbu_on'];
+        return json_encode([
+            'lang'   => $this->lang,
+            'banks'  => $banks,
+            'cbu'    => $cbu,
+            'hist'   => $hist,
+            't'      => array_intersect_key($this->t, array_flip($keys)),
+            'months' => $this->t['months'],
+        ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
     }
 }

@@ -43,6 +43,32 @@ try {
     $data['errors'][] = 'banks: ' . $e->getMessage();
 }
 
+// CBU history for the charts: add today's rates, then backfill a few missing days.
+try {
+    $history = $store->load('history') ?? [];
+    $tracked = $config['cbu_cards'];
+    if ($data['cbu']) {
+        $history = Sources::addHistory($history, $data['cbu'], $tracked, $config['history_days']);
+    }
+    $tz = new DateTimeZone('Asia/Tashkent');
+    $fetched = 0;
+    for ($i = $config['history_days'] - 1; $i >= 1 && $fetched < $config['history_backfill']; $i--) {
+        $day = (new DateTimeImmutable("-$i days", $tz))->format('Y-m-d');
+        if (isset($history[$day]) || (new DateTimeImmutable($day, $tz))->format('N') >= 6) {
+            continue; // have it, or weekend (CBU keeps Friday's rate)
+        }
+        $fetched++;
+        $dayRates = Sources::parseCbu(Http::get(sprintf($config['sources']['cbu_by_date'], $day), $config));
+        // CBU returns the rate in force on that day; key it by the requested day.
+        foreach ($dayRates as &$r) { $r['date'] = $day; }
+        unset($r);
+        $history = Sources::addHistory($history, $dayRates, $tracked, $config['history_days']);
+    }
+    $store->save($history, 'history');
+} catch (Throwable $e) {
+    $data['errors'][] = 'history: ' . $e->getMessage();
+}
+
 $data['checked'] = $now;
 $store->save($data);
 

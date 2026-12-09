@@ -2,10 +2,14 @@
 /** @var View $view */
 $t = $view->t;
 $cbu = $view->cbu();
-$hasBanks = !empty($view->data['banks']);
+$ccys = $view->bankCurrencies();
+$first = $ccys[0] ?? 'USD';
 $today = $view->data['cbu']['USD']['date'] ?? date('Y-m-d');
-$other = $view->lang === 'ru' ? 'uz' : 'ru';
 $site = rtrim($view->config['site_url'], '/');
+$nBanks = $view->bankCount();
+$flags = ['USD' => '🇺🇸', 'EUR' => '🇪🇺', 'RUB' => '🇷🇺', 'GBP' => '🇬🇧', 'KZT' => '🇰🇿', 'CNY' => '🇨🇳', 'UZS' => '🇺🇿'];
+$asset = fn(string $f) => '/assets/' . $f . '?v=' . filemtime(__DIR__ . '/../assets/' . $f);
+$initial = $view->banksBySell($first);
 ?><!DOCTYPE html>
 <html lang="<?= $t['html_lang'] ?>">
 <head>
@@ -21,133 +25,181 @@ $site = rtrim($view->config['site_url'], '/');
 <meta property="og:description" content="<?= $view->e($t['description']) ?>">
 <meta property="og:type" content="website">
 <meta property="og:url" content="<?= $site . $view->url($view->lang) ?>">
-<meta name="theme-color" content="#0b3d2e">
+<meta name="theme-color" content="#1652f0">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/style.css?v=<?= filemtime(__DIR__ . '/../assets/style.css') ?>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="<?= $asset('style.css') ?>">
 </head>
 <body>
 <header class="top">
   <div class="wrap top__in">
-    <a class="logo" href="<?= $view->url($view->lang) ?>">kurs<b>today</b><span>.uz</span></a>
+    <a class="logo" href="<?= $view->url($view->lang) ?>" aria-label="KursToday.uz">
+      <svg class="logo__mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#1652f0"/><path d="M8 20.5l5-5 3.5 3.5L24 11.5" stroke="#3ddc84" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>kurs<b>today</b></span>
+    </a>
+    <nav class="nav" aria-label="Menu">
+      <a href="#banks"><?= $view->e($t['nav_banks']) ?></a>
+      <a href="#conv"><?= $view->e($t['nav_conv']) ?></a>
+      <a href="#cbu"><?= $view->e($t['nav_cbu']) ?></a>
+    </nav>
     <nav class="lang" aria-label="Language">
-      <a href="/" <?= $view->lang === 'uz' ? 'aria-current="page"' : '' ?> hreflang="uz">O'z</a>
+      <a href="/" <?= $view->lang === 'uz' ? 'aria-current="page"' : '' ?> hreflang="uz">O‘z</a>
       <a href="/ru/" <?= $view->lang === 'ru' ? 'aria-current="page"' : '' ?> hreflang="ru">Рус</a>
     </nav>
   </div>
 </header>
 
-<main class="wrap">
+<main>
   <section class="hero">
-    <h1><?= $view->e($t['h1']) ?></h1>
-    <p class="lead"><?= $view->e($t['lead']) ?></p>
-    <p class="meta"><?= $t['date_from'] !== '' ? $view->e($t['date_from']) . ' ' : '' ?><time datetime="<?= $view->e($today) ?>"><?= $view->e($view->dateLong($today)) ?></time>
-      · <?= $view->e($t['updated']) ?>: <?= $view->e($view->time($view->data['checked'] ?? null)) ?></p>
-    <?php if (!$view->data): ?>
-      <p class="notice"><?= $view->e($t['no_data']) ?></p>
-    <?php elseif ($view->isStale()): ?>
-      <p class="notice"><?= $view->e($t['stale']) ?></p>
-    <?php endif; ?>
-  </section>
-
-  <?php if ($cbu): ?>
-  <section aria-labelledby="cbu-h">
-    <h2 id="cbu-h"><?= $view->e($t['cbu']) ?></h2>
-    <div class="cards">
-      <?php foreach ($view->config['cbu_cards'] as $code): if (!isset($cbu[$code])) continue; $c = $cbu[$code]; ?>
-        <div class="card">
-          <div class="card__code"><?= $c['nominal'] > 1 ? $c['nominal'] . ' ' : '' ?><?= $view->e($code) ?></div>
-          <div class="card__rate"><?= $view->num($c['rate'], 2) ?> <small><?= $view->e($t['sum']) ?></small></div>
-          <div class="card__diff <?= $c['diff'] > 0 ? 'up' : ($c['diff'] < 0 ? 'down' : '') ?>">
-            <?= $c['diff'] > 0 ? '▲ +' : ($c['diff'] < 0 ? '▼ ' : '') ?><?= $view->num($c['diff'], 2) ?>
-          </div>
-        </div>
-      <?php endforeach; ?>
-    </div>
-  </section>
-  <?php endif; ?>
-
-  <?php if ($hasBanks): ?>
-  <section aria-labelledby="banks-h" class="banks">
-    <div class="banks__head">
-      <h2 id="banks-h"><?= $view->e($t['banks']) ?></h2>
-      <div class="tabs" role="tablist">
-        <?php foreach ($view->config['currencies'] as $i => $ccy): if (empty($view->data['banks'][$ccy])) continue; ?>
-          <button role="tab" type="button" id="tab-<?= $ccy ?>" aria-controls="panel-<?= $ccy ?>" aria-selected="<?= $i === 0 ? 'true' : 'false' ?>" data-ccy="<?= $ccy ?>"><?= $ccy ?></button>
-        <?php endforeach; ?>
-      </div>
-    </div>
-
-    <?php foreach ($view->config['currencies'] as $i => $ccy): if (empty($view->data['banks'][$ccy])) continue; $tb = $view->bankTable($ccy); ?>
-    <div class="panel" role="tabpanel" id="panel-<?= $ccy ?>" aria-labelledby="tab-<?= $ccy ?>" <?= $i === 0 ? '' : 'hidden' ?>>
-      <div class="best">
-        <div class="best__item">
-          <span class="best__label"><?= $view->e($t['best_buy']) ?></span>
-          <strong><?= $view->rate((float) $tb['bestBuy']) ?></strong> <small><?= $view->e($t['sum']) ?></small>
-          <span class="best__bank"><?= $view->e($tb['bestBuyBank']) ?></span>
-        </div>
-        <div class="best__item">
-          <span class="best__label"><?= $view->e($t['best_sell']) ?></span>
-          <strong><?= $view->rate((float) $tb['bestSell']) ?></strong> <small><?= $view->e($t['sum']) ?></small>
-          <span class="best__bank"><?= $view->e($tb['bestSellBank']) ?></span>
-        </div>
-        <?php if (isset($cbu[$ccy])): ?>
-        <div class="best__item best__item--cbu">
-          <span class="best__label"><?= $view->e($t['cbu_short']) ?></span>
-          <strong><?= $view->num($cbu[$ccy]['rate'], 2) ?></strong> <small><?= $view->e($t['sum']) ?></small>
-          <span class="best__bank"><?= count($tb['rows']) ?> <?= $view->e($t['banks_count']) ?></span>
-        </div>
+    <div class="wrap hero__in">
+      <div class="hero__text">
+        <p class="eyebrow"><span class="dot"></span><?= $view->e($t['updated']) ?> <?= $view->e($view->time($view->data['checked'] ?? null)) ?></p>
+        <h1><?= $view->e($t['h1']) ?></h1>
+        <p class="lead"><?= $view->e($view->tr('lead', ['n' => $nBanks])) ?></p>
+        <?php if ($cbu): ?>
+        <ul class="ticker" aria-label="<?= $view->e($t['cbu_title']) ?>">
+          <?php foreach (['USD', 'EUR', 'RUB'] as $code): if (!isset($cbu[$code])) continue; $c = $cbu[$code]; ?>
+          <li><span class="ticker__code"><?= $code ?></span> <b><?= $view->num($c['rate'], 2) ?></b>
+            <span class="<?= $c['diff'] > 0 ? 'up' : ($c['diff'] < 0 ? 'down' : 'flat') ?>"><?= $c['diff'] > 0 ? '+' : '' ?><?= $view->num($c['diff'], 2) ?></span></li>
+          <?php endforeach; ?>
+        </ul>
+        <p class="ticker__note"><?= $view->e($t['cbu_on']) ?> · <?= $view->e($view->dateLong($today)) ?></p>
+        <?php endif; ?>
+        <?php if (!$view->data): ?>
+          <p class="notice"><?= $view->e($t['no_data']) ?></p>
+        <?php elseif ($view->isStale()): ?>
+          <p class="notice"><?= $view->e($t['stale']) ?></p>
         <?php endif; ?>
       </div>
 
-      <table class="rates" data-sortable>
-        <thead>
-          <tr>
-            <th scope="col"><button type="button" data-sort="name"><?= $view->e($t['bank']) ?></button></th>
-            <th scope="col" class="num"><button type="button" data-sort="buy" title="<?= $view->e($t['buy_hint']) ?>"><?= $view->e($t['buy']) ?></button></th>
-            <th scope="col" class="num"><button type="button" data-sort="sell" title="<?= $view->e($t['sell_hint']) ?>"><?= $view->e($t['sell']) ?></button></th>
-          </tr>
-        </thead>
-        <tbody>
-        <?php foreach ($tb['rows'] as $r):
-            $isBuy = $r['buy'] !== null && $r['buy'] === $tb['bestBuy'];
-            $isSell = $r['sell'] !== null && $r['sell'] === $tb['bestSell']; ?>
-          <tr data-name="<?= $view->e(mb_strtolower($r['name'])) ?>" data-buy="<?= $r['buy'] ?? '' ?>" data-sell="<?= $r['sell'] ?? '' ?>">
-            <th scope="row"><?= $view->e($r['name']) ?></th>
-            <td class="num<?= $isBuy ? ' is-best' : '' ?>"><?= $r['buy'] !== null ? $view->rate($r['buy']) : '—' ?></td>
-            <td class="num<?= $isSell ? ' is-best' : '' ?>"><?= $r['sell'] !== null ? $view->rate($r['sell']) : '—' ?></td>
-          </tr>
-        <?php endforeach; ?>
-        </tbody>
-      </table>
+      <?php if ($ccys): ?>
+      <div class="finder" id="finder">
+        <div class="seg" role="radiogroup">
+          <button type="button" role="radio" aria-checked="true" data-mode="buy"><?= $view->e($t['want_buy']) ?></button>
+          <button type="button" role="radio" aria-checked="false" data-mode="sell"><?= $view->e($t['want_sell']) ?></button>
+        </div>
+        <div class="finder__input">
+          <label class="sr" for="f-amount"><?= $view->e($t['amount']) ?></label>
+          <input id="f-amount" type="text" inputmode="decimal" autocomplete="off" value="100">
+          <div class="chips" role="radiogroup" aria-label="<?= $view->e($t['currency']) ?>">
+            <?php foreach ($ccys as $i => $ccy): ?>
+              <button type="button" role="radio" aria-checked="<?= $i === 0 ? 'true' : 'false' ?>" data-ccy="<?= $ccy ?>"><?= $ccy ?></button>
+            <?php endforeach; ?>
+          </div>
+        </div>
+        <div class="finder__result" aria-live="polite">
+          <p class="finder__label"><?= $view->e($t['best_place']) ?></p>
+          <p class="finder__bank" id="f-bank"><?= $view->e($initial[0]['name'] ?? '—') ?></p>
+          <p class="finder__total"><span id="f-total-label"><?= $view->e($t['you_pay']) ?></span> <b id="f-total">—</b></p>
+          <p class="finder__rate" id="f-rate"></p>
+          <p class="finder__save" id="f-save" hidden></p>
+        </div>
+        <ol class="finder__alt" id="f-alt"></ol>
+      </div>
+      <?php endif; ?>
     </div>
-    <?php endforeach; ?>
+  </section>
+
+  <?php if ($ccys): ?>
+  <section class="wrap block" id="banks" aria-labelledby="banks-h">
+    <div class="block__head">
+      <div>
+        <h2 id="banks-h"><?= $view->e($t['banks_title']) ?></h2>
+        <p class="block__sub" id="b-sub"><?= $view->e($first) ?> · <?= $view->e($t['want_buy']) ?></p>
+      </div>
+      <div class="tools">
+        <div class="pills" role="radiogroup">
+          <button type="button" role="radio" aria-checked="true" data-sort="best"><?= $view->e($t['filter_best']) ?></button>
+          <button type="button" role="radio" aria-checked="false" data-sort="spread"><?= $view->e($t['filter_spread']) ?></button>
+          <button type="button" role="radio" aria-checked="false" data-sort="az"><?= $view->e($t['filter_az']) ?></button>
+        </div>
+        <label class="search"><span class="sr"><?= $view->e($t['search']) ?></span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 14l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input type="search" id="b-search" placeholder="<?= $view->e($t['search']) ?>" autocomplete="off"></label>
+      </div>
+    </div>
+
+    <div class="list" id="b-list">
+      <div class="list__head">
+        <span>#</span><span><?= $view->e($t['col_bank']) ?></span>
+        <span class="num" title="<?= $view->e($t['buy_hint']) ?>"><?= $view->e($t['col_buy']) ?></span>
+        <span class="num" title="<?= $view->e($t['sell_hint']) ?>"><?= $view->e($t['col_sell']) ?></span>
+        <span class="num hide-s" title="<?= $view->e($t['spread_hint']) ?>"><?= $view->e($t['col_spread']) ?></span>
+      </div>
+      <?php foreach ($initial as $i => $b): ?>
+      <div class="row">
+        <span class="row__rank"><?= $i + 1 ?></span>
+        <span class="row__bank"><?= $view->e($b['name']) ?></span>
+        <span class="num"><?= $b['buy'] !== null ? $view->rate($b['buy']) : '—' ?></span>
+        <span class="num"><?= $b['sell'] !== null ? $view->rate($b['sell']) : '—' ?></span>
+        <span class="num hide-s"><?= $b['buy'] !== null && $b['sell'] !== null ? $view->rate($b['sell'] - $b['buy']) : '—' ?></span>
+      </div>
+      <?php endforeach; ?>
+    </div>
+    <button type="button" class="more" id="b-more" hidden></button>
   </section>
   <?php endif; ?>
 
   <?php if ($cbu): ?>
-  <section aria-labelledby="conv-h" class="conv">
-    <h2 id="conv-h"><?= $view->e($t['converter']) ?></h2>
-    <form class="conv__form" onsubmit="return false">
-      <label><span><?= $view->e($t['amount']) ?></span>
-        <input type="number" inputmode="decimal" min="0" step="any" value="100" id="conv-amount"></label>
-      <label><span><?= $view->e($t['currency']) ?></span>
-        <select id="conv-ccy">
-          <?php foreach ($view->config['currencies'] as $ccy): if (!isset($cbu[$ccy])) continue; ?>
-            <option value="<?= $ccy ?>"><?= $ccy ?></option>
-          <?php endforeach; ?>
-        </select></label>
-    </form>
-    <dl class="conv__out">
-      <div><dt><?= $view->e($t['by_cbu']) ?></dt><dd id="conv-cbu">—</dd></div>
-      <div><dt><?= $view->e($t['best_buy']) ?></dt><dd id="conv-buy">—</dd></div>
-      <div><dt><?= $view->e($t['best_sell']) ?></dt><dd id="conv-sell">—</dd></div>
-    </dl>
+  <section class="band" id="conv" aria-labelledby="conv-h">
+    <div class="wrap conv">
+      <div class="conv__intro">
+        <h2 id="conv-h"><?= $view->e($t['conv_title']) ?></h2>
+        <p class="block__sub"><?= $view->e($t['conv_lead']) ?></p>
+      </div>
+      <div class="conv__box">
+        <div class="conv__row">
+          <label class="field"><span><?= $view->e($t['from']) ?></span>
+            <span class="field__in"><input id="c-amount" type="text" inputmode="decimal" value="1000" autocomplete="off">
+            <select id="c-from" aria-label="<?= $view->e($t['from']) ?>">
+              <?php foreach (array_merge($ccys, ['UZS']) as $code): ?><option value="<?= $code ?>"><?= $flags[$code] ?? '' ?> <?= $code ?></option><?php endforeach; ?>
+            </select></span></label>
+          <button type="button" class="swap" id="c-swap" aria-label="<?= $view->e($t['swap']) ?>" title="<?= $view->e($t['swap']) ?>">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <label class="field"><span><?= $view->e($t['to']) ?></span>
+            <span class="field__in"><select id="c-to" aria-label="<?= $view->e($t['to']) ?>">
+              <?php foreach (array_merge(['UZS'], $ccys) as $code): ?><option value="<?= $code ?>"><?= $flags[$code] ?? '' ?> <?= $code ?></option><?php endforeach; ?>
+            </select></span></label>
+        </div>
+        <div class="conv__out">
+          <div class="out out--best"><span><?= $view->e($t['by_best']) ?></span><b id="c-best">—</b><small id="c-best-bank"></small></div>
+          <div class="out"><span><?= $view->e($t['by_cbu']) ?></span><b id="c-cbu">—</b><small id="c-cbu-rate"></small></div>
+        </div>
+      </div>
+    </div>
   </section>
 
-  <section class="all">
-    <details>
-      <summary><?= $view->e($t['all_cbu']) ?></summary>
-      <table class="rates rates--all">
+  <section class="wrap block" id="cbu" aria-labelledby="cbu-h">
+    <div class="block__head">
+      <div>
+        <h2 id="cbu-h"><?= $view->e($t['cbu_title']) ?></h2>
+        <p class="block__sub"><?= $view->e($t['cbu_lead']) ?> <?= $view->e($view->dateLong($today)) ?>.</p>
+      </div>
+    </div>
+    <div class="cbu">
+      <div class="cbu__cards" role="radiogroup">
+        <?php foreach ($view->config['cbu_cards'] as $i => $code): if (!isset($cbu[$code])) continue; $c = $cbu[$code]; ?>
+        <button type="button" class="ccard" role="radio" aria-checked="<?= $i === 0 ? 'true' : 'false' ?>" data-code="<?= $code ?>">
+          <span class="ccard__top"><span class="ccard__flag"><?= $flags[$code] ?? '' ?></span> <?= $c['nominal'] > 1 ? $c['nominal'] . ' ' : '' ?><?= $code ?></span>
+          <span class="ccard__rate"><?= $view->num($c['rate'], 2) ?></span>
+          <span class="ccard__diff <?= $c['diff'] > 0 ? 'up' : ($c['diff'] < 0 ? 'down' : 'flat') ?>"><?= $c['diff'] > 0 ? '▲ +' : ($c['diff'] < 0 ? '▼ ' : '') ?><?= $view->num($c['diff'], 2) ?></span>
+          <svg class="spark" data-spark="<?= $code ?>" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"></svg>
+        </button>
+        <?php endforeach; ?>
+      </div>
+      <figure class="chart">
+        <figcaption><span id="ch-title"><?= $view->e($t['chart_30']) ?> · USD</span> <b id="ch-val"></b></figcaption>
+        <svg id="chart" viewBox="0 0 600 220" preserveAspectRatio="none" role="img" aria-label="<?= $view->e($t['chart_30']) ?>"></svg>
+        <div class="chart__axis" id="ch-axis"></div>
+      </figure>
+    </div>
+
+    <details class="all">
+      <summary><?= $view->e($t['all_cbu']) ?> (<?= count($cbu) ?>)</summary>
+      <table class="tbl">
         <thead><tr><th scope="col"><?= $view->e($t['currency']) ?></th><th scope="col" class="num"><?= $view->e($t['rate']) ?></th><th scope="col" class="num"><?= $view->e($t['change']) ?></th></tr></thead>
         <tbody>
         <?php foreach ($cbu as $c): ?>
@@ -165,12 +217,13 @@ $site = rtrim($view->config['site_url'], '/');
 </main>
 
 <footer class="foot">
-  <div class="wrap">
+  <div class="wrap foot__in">
+    <a class="logo logo--small" href="<?= $view->url($view->lang) ?>"><span>kurs<b>today</b>.uz</span></a>
     <p><?= $view->e($t['sources']) ?></p>
     <p class="muted">© <?= date('Y') ?> kurstoday.uz</p>
   </div>
 </footer>
-<script>window.KURS = <?= $view->jsData() ?>; window.KURS_SUM = <?= json_encode($t['sum'], JSON_UNESCAPED_UNICODE) ?>;</script>
-<script src="/assets/app.js?v=<?= filemtime(__DIR__ . '/../assets/app.js') ?>" defer></script>
+<script>window.KURS = <?= $view->jsData() ?>;</script>
+<script src="<?= $asset('app.js') ?>" defer></script>
 </body>
 </html>

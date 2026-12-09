@@ -6,10 +6,10 @@ require __DIR__ . '/app/View.php';
 $config = require __DIR__ . '/app/config.php';
 $i18n   = require __DIR__ . '/app/i18n.php';
 
-$lang = ($_GET['lang'] ?? '') === 'ru' ? 'ru' : 'uz';
-$data = (new Store($config['storage']))->load();
+$lang  = ($_GET['lang'] ?? '') === 'ru' ? 'ru' : 'uz';
+$store = new Store($config['storage']);
 
-$view = new View($lang, $i18n[$lang], $config, $data);
+$view = new View($lang, $i18n[$lang], $config, $store->load(), $store->load('history') ?? []);
 
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: public, max-age=300');

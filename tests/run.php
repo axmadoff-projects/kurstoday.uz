@@ -27,12 +27,15 @@ catch (RuntimeException) { check(true, 'empty page throws'); }
 $config = require __DIR__ . '/../app/config.php';
 $data = json_decode(json_encode(['cbu' => $cbu, 'banks' => $banks, 'checked' => date(DATE_ATOM), 'cbu_updated' => date(DATE_ATOM), 'banks_updated' => date(DATE_ATOM)]), true); // same round trip as storage/rates.json
 $view = new View('ru', (require __DIR__ . '/../app/i18n.php')['ru'], $config, $data);
-$tb = $view->bankTable('USD');
-check($tb['bestBuy'] === 12070.0 && $tb['bestBuyBank'] === 'Kapitalbank', 'best buy = highest (after JSON round trip)');
-check($tb['bestSell'] === 12110.0 && $tb['bestSellBank'] === 'Infinbank', 'best sell = lowest');
-
+$rows = $view->banksBySell('USD');
+check($rows[0]['name'] === 'Infinbank' && $rows[0]['sell'] === 12110.0, 'default order: cheapest seller first (after JSON round trip)');
+check($view->bankCount() === 5, 'bank count across currencies');
+$js = json_decode($view->jsData(), true);
+check(count($js['banks']['USD']) === 3 && $js['cbu']['IRR']['r'] === 0.288, 'script data: banks and per-unit CBU rate');
+$h = Sources::addHistory([], $cbu, ['USD', 'EUR'], 30);
+check($h === ['2026-12-07' => ['USD' => 12101.96, 'EUR' => 13050.1]], 'history keeps tracked currencies by date');
 ob_start(); require __DIR__ . '/../app/page.php'; $html = ob_get_clean();
-check(str_contains($html, 'Курсы в банках') && substr_count($html, 'is-best') === 4, 'page renders with 4 best cells (USD 2 + RUB 2)');
+check(str_contains($html, 'Банки по выгодности') && str_contains($html, 'id="finder"') && substr_count($html, 'class="row"') === 3, 'page renders finder and 3 USD rows');
 
 echo $fail ? "\n$fail failed\n" : "\nall passed\n";
 exit($fail ? 1 : 0);
