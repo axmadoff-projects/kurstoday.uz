@@ -12,8 +12,9 @@ function kt_logo(bool $text = true): string
         . '<clipPath id="' . $id . '"><path d="' . $arch . '"/></clipPath>'
         . '<path class="kt-arch" d="' . $arch . '"/>'
         . '<g clip-path="url(#' . $id . ')">'
-        . '<g class="kt-a kt-a1"><rect x="38" y="54" width="32" height="9" rx="2"/><polygon points="68,45 82,58.5 68,72"/></g>'
-        . '<g class="kt-a kt-a2"><rect x="50" y="78" width="32" height="9" rx="2"/><polygon points="52,69 38,82.5 52,96"/></g>'
+        // Two "harpoon" arrows (one barb each), like the ⇄ exchange sign.
+        . '<path class="kt-a kt-a1" d="M38 62H80L67 49"/>'
+        . '<path class="kt-a kt-a2" d="M82 80H40L53 93"/>'
         . '</g></g></svg>';
     if (!$text) {
         return $mark;
