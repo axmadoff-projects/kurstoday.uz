@@ -107,7 +107,7 @@ jobs:
           PHP=$(command -v php8.3 || ls -d /opt/php83/bin/php 2>/dev/null || command -v php)
           echo "PHP: $PHP"
           if [ "$(id -u)" = "0" ]; then RUN="sudo -u $2"; else RUN=""; fi
-          if ! $RUN "$PHP" cron/update.php; then echo "::warning::cron/update.php failed on first run, see output above"; fi
+          if ! $RUN "$PHP" cron/update.php --branches; then echo "::warning::cron/update.php failed on first run, see output above"; fi
           # Cron: refresh rates every 30 minutes as the site owner. Idempotent: the line is replaced by its marker.
           LINE="*/30 * * * * $PHP $1/cron/update.php >> $1/storage/cron.log 2>&1 # kurstoday-rates"
           if [ "$(id -u)" = "0" ]; then CT="crontab -u $2"; else CT="crontab"; fi

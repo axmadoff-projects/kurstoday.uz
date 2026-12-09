@@ -75,7 +75,8 @@ try {
 
 // Bank branches from OpenStreetMap: refreshed once a week.
 $branchFile = $config['storage'] . '/branches.json';
-if (!is_file($branchFile) || filemtime($branchFile) < time() - $config['branches_max_age']) {
+$forceBranches = in_array('--branches', $argv ?? [], true) && empty(($store->load('branches') ?? [])['items']); // deploy: retry while empty
+if ($forceBranches || !is_file($branchFile) || filemtime($branchFile) < time() - $config['branches_max_age']) {
     try {
         $list = null;
         $fails = [];
@@ -96,7 +97,9 @@ if (!is_file($branchFile) || filemtime($branchFile) < time() - $config['branches
         if (!is_file($branchFile)) {
             $store->save(['updated' => null, 'items' => []], 'branches');
         }
-        touch($branchFile, time() - $config['branches_max_age'] + 6 * 3600); // retry in 6 hours, not every run
+        // Retry later, not every run: in 1 hour while we have no branches at all, else in 6 hours.
+        $empty = empty(($store->load('branches') ?? [])['items']);
+        touch($branchFile, time() - $config['branches_max_age'] + ($empty ? 3600 : 6 * 3600));
     }
 }
 
