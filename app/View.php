@@ -172,7 +172,7 @@ final class View
         }
         $keys = ['col_bank', 'want_buy', 'want_sell', 'you_pay', 'you_get', 'rate_at', 'save_vs_worst', 'best_badge', 'fair_badge',
                  'no_quote', 'no_results', 'show_all', 'show_less', 'sum', 'col_buy', 'col_sell', 'col_spread',
-                 'col_total', 'buy_hint', 'sell_hint', 'spread_hint', 'cbu_on', 'copied', 'share', 'same_rate', 'hist_title', 'hist_day', 'hist_week', 'hist_changes', 'hist_empty', 'hist_loading', 'map_route', 'map_km', 'map_denied', 'map_near'];
+                 'col_total', 'buy_hint', 'sell_hint', 'spread_hint', 'cbu_on', 'copied', 'share', 'same_rate', 'hist_title', 'hist_day', 'hist_week', 'hist_month', 'hist_quarter', 'hist_year', 'hist_minmax', 'hist_changes_l', 'hist_cbu', 'hist_since', 'near_title', 'near_from_me', 'near_from_center', 'near_show', 'near_all', 'map_only', 'map_all', 'map_locate', 'col_spread', 'hist_changes', 'hist_empty', 'hist_loading', 'map_route', 'map_km', 'map_denied', 'map_near'];
         return json_encode([
             'lang'   => $this->lang,
             'banks'  => $banks,

@@ -25,7 +25,7 @@ return [
     'history_days'     => 30,
     'history_backfill' => 8,
     // How long per-bank rate changes are kept (seconds): one week.
-    'bank_history_seconds' => 7 * 86400,
+    'bank_history_seconds' => 400 * 86400,
     'branches_max_age' => 7 * 86400,
     'http_timeout' => 20,
     'user_agent'   => 'Mozilla/5.0 (compatible; KursTodayBot/1.0; +https://kurstoday.uz)',

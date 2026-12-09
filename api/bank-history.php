@@ -1,8 +1,8 @@
 <?php
 /**
- * GET /api/bank-history.php?ccy=USD
- * Rate changes of every bank for one currency over the last week:
- * {"now": unixTime, "banks": {"slug": [[unixTime, buy, sell], ...]}}
+ * GET /api/bank-history.php?ccy=USD&bank=apexbank
+ * Rate changes of one bank (up to a year): {"now": unixTime, "rows": [[unixTime, buy, sell], ...]}
+ * Without bank: every bank, last 7 days only: {"now": …, "banks": {"slug": [...]}}
  */
 declare(strict_types=1);
 
@@ -10,13 +10,29 @@ require __DIR__ . '/../app/Store.php';
 $config = require __DIR__ . '/../app/config.php';
 
 $ccy = strtoupper((string) ($_GET['ccy'] ?? ''));
+$bank = (string) ($_GET['bank'] ?? '');
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
-if (!in_array($ccy, $config['currencies'], true)) {
+if (!in_array($ccy, $config['currencies'], true) || ($bank !== '' && !preg_match('/^[a-z0-9\-]{1,64}$/', $bank))) {
     http_response_code(400);
-    echo '{"error":"unknown currency"}';
+    echo '{"error":"bad request"}';
     exit;
 }
 $hist = (new Store($config['storage']))->load('bank_history') ?? [];
 header('Cache-Control: public, max-age=300');
-echo json_encode(['now' => time(), 'banks' => (object) ($hist[$ccy] ?? [])], JSON_UNESCAPED_UNICODE);
+$now = time();
+if ($bank !== '') {
+    echo json_encode(['now' => $now, 'rows' => $hist[$ccy][$bank] ?? []]);
+    exit;
+}
+$from = $now - 7 * 86400;
+$out = [];
+foreach ($hist[$ccy] ?? [] as $slug => $rows) {
+    $old = array_values(array_filter($rows, fn($r) => $r[0] < $from));
+    $new = array_values(array_filter($rows, fn($r) => $r[0] >= $from));
+    if ($old) {
+        array_unshift($new, $old[count($old) - 1]);
+    }
+    $out[$slug] = $new;
+}
+echo json_encode(['now' => $now, 'banks' => (object) $out]);

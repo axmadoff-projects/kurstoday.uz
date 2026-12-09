@@ -221,61 +221,179 @@
   if ($('b-more')) $('b-more').addEventListener('click', function () { S.all = !S.all; render(); });
 
   // ---------- bank rate history ----------
+  var RANGES = [['day', 1], ['week', 7], ['month', 30], ['quarter', 90], ['year', 365]];
   var HC = {};
-  function loadHist(ccy) {
-    if (!HC[ccy]) HC[ccy] = fetch('/api/bank-history.php?ccy=' + ccy).then(function (r) { return r.json(); }).catch(function () { return { banks: {} }; });
-    return HC[ccy];
+  function loadHist(ccy, slug) {
+    var k = ccy + '/' + slug;
+    if (!HC[k]) HC[k] = fetch('/api/bank-history.php?ccy=' + ccy + '&bank=' + encodeURIComponent(slug))
+      .then(function (r) { return r.json(); }).catch(function () { delete HC[k]; return { rows: [] }; });
+    return HC[k];
   }
+  function bankName(slug) { var b = banksOf(S.ccy).filter(function (x) { return x.slug === slug; })[0]; return b ? b.name : slug; }
   function openDetail() {
     var row = document.querySelector('#b-list .row[data-slug="' + S.open + '"]');
     if (!row) return;
     var box = document.createElement('div');
     box.className = 'detail';
-    box.innerHTML = '<div class="detail__head"><b>' + esc(T.hist_title) + '</b><div class="pills pills--sm">' +
-      '<button type="button" data-range="day" aria-checked="' + (S.range === 'day') + '" role="radio">' + esc(T.hist_day) + '</button>' +
-      '<button type="button" data-range="week" aria-checked="' + (S.range === 'week') + '" role="radio">' + esc(T.hist_week) + '</button></div></div>' +
-      '<div class="detail__body"><p class="muted">' + esc(T.hist_loading) + '</p></div>';
+    box.innerHTML = '<div class="detail__head"><b>' + esc(T.hist_title) + '</b><div class="pills pills--sm" role="radiogroup">' +
+      RANGES.map(function (r) { return '<button type="button" data-range="' + r[0] + '" aria-checked="' + (S.range === r[0]) + '" role="radio">' + esc(T['hist_' + r[0]]) + '</button>'; }).join('') +
+      '</div></div><div class="detail__body"><p class="muted">' + esc(T.hist_loading) + '</p></div>' +
+      '<div class="detail__near"></div>';
     row.after(box);
     var ccy = S.ccy, slug = S.open;
-    loadHist(ccy).then(function (h) {
+    loadHist(ccy, slug).then(function (h) {
       if (S.open !== slug || S.ccy !== ccy || !box.isConnected) return;
-      box.querySelector('.detail__body').innerHTML = histChart((h.banks || {})[slug] || [], h.now || Date.now() / 1000);
+      box._h = h;
+      drawHist(box);
     });
+    renderNearBank(box, slug);
   }
-  function histChart(rows, now) {
-    var from = now - (S.range === 'day' ? 86400 : 7 * 86400);
-    var inWin = rows.filter(function (r) { return r[0] >= from; });
-    var before = rows.filter(function (r) { return r[0] < from; }).pop();
-    var pts = (before ? [[from, before[1], before[2]]] : []).concat(inWin);
-    if (pts.length < 1 || (pts.length === 1 && now - pts[0][0] < 3600)) return '<p class="muted">' + esc(T.hist_empty) + '</p>';
-    var t0 = pts[0][0], W = 600, H = 150, pad = 12;
-    var vals = []; pts.forEach(function (p) { if (p[1] != null) vals.push(p[1]); if (p[2] != null) vals.push(p[2]); });
-    if (!vals.length) return '<p class="muted">' + esc(T.hist_empty) + '</p>';
-    var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals), span = max - min || Math.max(1, max * 0.002);
-    var X = function (t) { return (t - t0) / Math.max(1, now - t0) * W; };
-    var Y = function (v) { return pad + (1 - (v - min) / span) * (H - pad * 2); };
-    function step(i) {
-      var d = '', prev = null;
-      pts.forEach(function (p, k) {
-        var v = p[i]; if (v == null) { prev = null; return; }
-        var x = X(p[0]), y = Y(v);
-        d += prev == null ? 'M' + x + ',' + y : 'H' + x + 'V' + y;
-        prev = v;
-        if (k === pts.length - 1) d += 'H' + W;
-      });
-      return d;
+  function fmtTime(t, days) {
+    var d = new Date(t * 1000), mon = (D.months || [])[d.getMonth()] || '';
+    var hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    if (days <= 1) return hm;
+    if (days <= 7) return d.getDate() + ' ' + mon.slice(0, 3) + ', ' + hm;
+    return d.getDate() + ' ' + mon.slice(0, 3) + (days > 90 ? ' ' + d.getFullYear() : '');
+  }
+  // Value of a step series (rows sorted by time) at moment t.
+  function at(rows, t, i) { var v = null; for (var k = 0; k < rows.length && rows[k][0] <= t; k++) v = rows[k][i]; return v; }
+  function cbuAt(t) {
+    var day = new Date(t * 1000), key = day.getFullYear() + '-' + ('0' + (day.getMonth() + 1)).slice(-2) + '-' + ('0' + day.getDate()).slice(-2);
+    var v = null; (H.dates || []).forEach(function (d, i) { if (d <= key && (H[S.ccy] || [])[i] != null) v = H[S.ccy][i]; });
+    return v;
+  }
+  function niceStep(span) {
+    var raw = span / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / p;
+    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
+  }
+  function drawHist(box) {
+    var body = box.querySelector('.detail__body'), h = box._h || {}, rows = h.rows || [];
+    var now = h.now || Date.now() / 1000, days = (RANGES.filter(function (r) { return r[0] === S.range; })[0] || RANGES[0])[1];
+    var from = now - days * 86400;
+    if (!rows.length) { body.innerHTML = '<p class="muted">' + esc(T.hist_empty) + '</p>'; return; }
+    var t0 = Math.max(from, rows[0][0]);
+    if (now - t0 < 1800) t0 = now - 1800;
+    var inWin = rows.filter(function (r) { return r[0] > t0; });
+    var pts = [[t0, at(rows, t0, 1), at(rows, t0, 2)]].concat(inWin);
+    // CBU reference: daily steps inside the window.
+    var cb = [], cbs = []; var dayStart = new Date(t0 * 1000); dayStart.setHours(0, 0, 0, 0);
+    for (var d = dayStart.getTime() / 1000; d <= now; d += 86400) { var c = cbuAt(Math.max(d, t0)); if (c != null) cb.push([Math.max(d, t0), c]); }
+    var vals = [];
+    pts.forEach(function (p) { if (p[1] != null) vals.push(p[1]); if (p[2] != null) vals.push(p[2]); });
+    cb.forEach(function (p) { vals.push(p[1]); });
+    if (!vals.length) { body.innerHTML = '<p class="muted">' + esc(T.hist_empty) + '</p>'; return; }
+    var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+    var padV = Math.max((max - min) * 0.15, max * 0.0015);
+    var lo = min - padV, hi = max + padV, stepV = niceStep(hi - lo);
+    lo = Math.floor(lo / stepV) * stepV; hi = Math.ceil(hi / stepV) * stepV;
+    var W = Math.max(280, body.clientWidth), Hh = W < 500 ? 190 : 230, L0 = 52, R0 = 8, T0 = 10, B0 = 26;
+    var X = function (t) { return L0 + (t - t0) / (now - t0) * (W - L0 - R0); };
+    var Y = function (v) { return T0 + (1 - (v - lo) / (hi - lo)) * (Hh - T0 - B0); };
+    var grid = '';
+    for (var g = lo; g <= hi + stepV / 2; g += stepV) grid += '<line x1="' + L0 + '" x2="' + (W - R0) + '" y1="' + Y(g) + '" y2="' + Y(g) + '"/><text x="' + (L0 - 8) + '" y="' + (Y(g) + 4) + '" text-anchor="end">' + rate(g) + '</text>';
+    var xt = '';
+    var nX = W < 500 ? 3 : 5;
+    for (var i = 0; i < nX; i++) {
+      var tt = t0 + (now - t0) * i / (nX - 1);
+      xt += '<text x="' + X(tt) + '" y="' + (Hh - 6) + '" text-anchor="' + (i === 0 ? 'start' : i === nX - 1 ? 'end' : 'middle') + '">' + esc(fmtTime(tt, days)) + '</text>';
     }
-    var changes = inWin.length - (before ? 0 : 1);
-    var fmtT = function (t) { var d = new Date(t * 1000); return S.range === 'day' ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : d.getDate() + ' ' + (D.months || [])[d.getMonth()]; };
-    return '<svg class="detail__chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
-      '<path class="hl hl--buy" d="' + step(1) + '"/><path class="hl hl--sell" d="' + step(2) + '"/></svg>' +
-      '<div class="detail__foot"><span>' + fmtT(t0) + '</span>' +
-      '<span><i class="lg lg--buy"></i>' + esc(T.col_buy) + ' <i class="lg lg--sell"></i>' + esc(T.col_sell) + ' · ' + tr(T.hist_changes, { n: Math.max(0, changes) }) + ' · ' + rate(min) + '–' + rate(max) + '</span>' +
-      '<span>' + fmtT(now) + '</span></div>';
+    function step(list, idx) {
+      var dd = '', prev = null;
+      list.forEach(function (p) {
+        var v = p[idx]; if (v == null) { prev = null; return; }
+        dd += prev == null ? 'M' + X(p[0]) + ',' + Y(v) : 'H' + X(p[0]) + 'V' + Y(v);
+        prev = v;
+      });
+      return dd + (prev != null ? 'H' + X(now) : '');
+    }
+    var area = step(pts, 2); area = area ? area + 'V' + (Hh - B0) + 'H' + X(t0) + 'Z' : '';
+    var first = pts[0], last = pts[pts.length - 1];
+    var delta = function (i) {
+      if (first[i] == null || last[i] == null) return '';
+      var dv = last[i] - first[i];
+      return dv ? '<em class="' + (dv > 0 ? 'up' : 'down') + '">' + (dv > 0 ? '▲ +' : '▼ ') + rate(dv) + '</em>' : '<em>0</em>';
+    };
+    var sells = pts.map(function (p) { return p[2]; }).filter(function (v) { return v != null; });
+    var note = rows[0][0] > from + 3600 ? '<p class="detail__note">' + esc(tr(T.hist_since, { d: fmtTime(rows[0][0], 30) })) + '</p>' : '';
+    body.innerHTML =
+      '<div class="hstats">' +
+        '<div><span>' + esc(T.col_buy) + '</span><b class="c-buy">' + (last[1] != null ? rate(last[1]) : '—') + '</b>' + delta(1) + '</div>' +
+        '<div><span>' + esc(T.col_sell) + '</span><b class="c-sell">' + (last[2] != null ? rate(last[2]) : '—') + '</b>' + delta(2) + '</div>' +
+        '<div><span>' + esc(T.hist_minmax) + '</span><b>' + (sells.length ? rate(Math.min.apply(null, sells)) + ' – ' + rate(Math.max.apply(null, sells)) : '—') + '</b></div>' +
+        '<div><span>' + esc(T.hist_changes_l) + '</span><b>' + inWin.length + '</b></div>' +
+      '</div>' +
+      '<div class="hchart"><svg width="' + W + '" height="' + Hh + '" viewBox="0 0 ' + W + ' ' + Hh + '">' +
+        '<defs><linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e9f55" stop-opacity=".16"/><stop offset="1" stop-color="#0e9f55" stop-opacity="0"/></linearGradient></defs>' +
+        '<g class="hgrid">' + grid + '</g><g class="hx">' + xt + '</g>' +
+        (area ? '<path d="' + area + '" fill="url(#hg)"/>' : '') +
+        (cb.length ? '<path class="hl hl--cbu" d="' + step(cb.map(function (p) { return [p[0], p[1]]; }), 1) + '"/>' : '') +
+        '<path class="hl hl--buy" d="' + step(pts, 1) + '"/><path class="hl hl--sell" d="' + step(pts, 2) + '"/>' +
+        '<g class="hcur" style="display:none"><line y1="' + T0 + '" y2="' + (Hh - B0) + '"/><circle class="d-buy" r="4.5"/><circle class="d-sell" r="4.5"/></g>' +
+      '</svg><div class="htip" hidden></div></div>' +
+      '<div class="detail__foot"><span><i class="lg lg--buy"></i>' + esc(T.col_buy) + '<i class="lg lg--sell"></i>' + esc(T.col_sell) + (cb.length ? '<i class="lg lg--cbu"></i>' + esc(T.hist_cbu) : '') + '</span></div>' + note;
+    var wrap = body.querySelector('.hchart'), cur = wrap.querySelector('.hcur'), tip = wrap.querySelector('.htip');
+    function move(e) {
+      var r = wrap.getBoundingClientRect(), x = Math.min(W - R0, Math.max(L0, e.clientX - r.left));
+      var t = t0 + (x - L0) / (W - L0 - R0) * (now - t0);
+      var b = at(pts, t, 1), s = at(pts, t, 2), c = cbuAt(t);
+      cur.style.display = '';
+      cur.querySelector('line').setAttribute('x1', x); cur.querySelector('line').setAttribute('x2', x);
+      [['.d-buy', b], ['.d-sell', s]].forEach(function (q) { var el = cur.querySelector(q[0]); el.style.display = q[1] == null ? 'none' : ''; if (q[1] != null) { el.setAttribute('cx', x); el.setAttribute('cy', Y(q[1])); } });
+      tip.hidden = false;
+      tip.innerHTML = '<b>' + esc(fmtTime(t, days > 1 ? 7 : 1)) + '</b>' +
+        '<span><i class="lg lg--buy"></i>' + esc(T.col_buy) + ' <b>' + (b != null ? rate(b) : '—') + '</b></span>' +
+        '<span><i class="lg lg--sell"></i>' + esc(T.col_sell) + ' <b>' + (s != null ? rate(s) : '—') + '</b></span>' +
+        (c != null ? '<span><i class="lg lg--cbu"></i>' + esc(T.hist_cbu) + ' <b>' + rate(c) + '</b></span>' : '') +
+        (b != null && s != null ? '<span class="muted">' + esc(T.col_spread) + ' ' + rate(s - b) + '</span>' : '');
+      var tw = tip.offsetWidth;
+      tip.style.left = Math.min(W - tw, Math.max(0, x + (x > W / 2 ? -tw - 12 : 12))) + 'px';
+    }
+    wrap.addEventListener('pointermove', move);
+    wrap.addEventListener('pointerdown', move);
+    wrap.addEventListener('pointerleave', function () { cur.style.display = 'none'; tip.hidden = true; });
   }
+  var rsT;
+  window.addEventListener('resize', function () {
+    clearTimeout(rsT);
+    rsT = setTimeout(function () { var b = document.querySelector('.detail'); if (b && b._h) drawHist(b); }, 150);
+  });
+
+  // Nearest branches of the opened bank, with a jump to the map.
+  function renderNearBank(box, slug) {
+    var el = box.querySelector('.detail__near');
+    if (!M.items) { M.wait = function () { if (box.isConnected) renderNearBank(box, slug); }; return; }
+    var own = M.items.filter(function (it) { return it.slug === slug; });
+    if (!own.length) { el.innerHTML = ''; return; }
+    var c = M.me || (M.map ? [M.map.getCenter().lat, M.map.getCenter().lng] : [41.3111, 69.2797]);
+    var near = own.map(function (it) { return { it: it, d: km(c, [it.lat, it.lon]) }; })
+      .sort(function (a, b) { return a.d - b.d; }).slice(0, 3);
+    el.innerHTML = '<div class="near__head"><b>' + esc(tr(T.near_title, { bank: bankName(slug) })) + '</b>' +
+      '<span class="muted">' + esc(M.me ? T.near_from_me : T.near_from_center) + '</span></div>' +
+      '<ul class="near">' + near.map(function (x) {
+        var dest = x.it.lat + ',' + x.it.lon;
+        return '<li><div><b>' + esc(x.it.addr || x.it.name) + '</b><small>' + fmt(x.d, 1) + ' ' + esc(T.map_km) + (x.it.hours ? ' · ' + esc(x.it.hours) : '') + '</small></div>' +
+          '<button type="button" class="btn-s" data-onmap="' + M.items.indexOf(x.it) + '">' + esc(T.near_show) + '</button>' +
+          '<a class="btn-s btn-s--g" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + dest + '">' + esc(T.map_route) + '</a></li>';
+      }).join('') + '</ul>' +
+      '<div class="near__foot"><button type="button" class="btn-s btn-s--b" data-allmap="' + esc(slug) + '">' + esc(tr(T.near_all, { n: own.length })) + '</button>' +
+      (M.me ? '' : '<button type="button" class="btn-s" data-locate>' + esc(T.map_locate) + '</button>') + '</div>';
+  }
+
   document.addEventListener('click', function (e) {
     var rg = e.target.closest('.detail [data-range]');
-    if (rg) { S.range = rg.dataset.range; render(); return; }
+    if (rg) {
+      S.range = rg.dataset.range;
+      var box = rg.closest('.detail');
+      box.querySelectorAll('[data-range]').forEach(function (b) { b.setAttribute('aria-checked', b === rg); });
+      if (box._h) drawHist(box);
+      return;
+    }
+    var om = e.target.closest('[data-onmap]');
+    if (om) { showOnMap(S.open, M.items[+om.dataset.onmap]); return; }
+    var am = e.target.closest('[data-allmap]');
+    if (am) { showOnMap(am.dataset.allmap); return; }
+    if (e.target.closest('.detail [data-locate]')) { $('m-locate').click(); return; }
+    if (e.target.closest('.detail')) return;
     var row = e.target.closest('#b-list .row[data-slug]');
     if (!row) return;
     S.open = S.open === row.dataset.slug ? null : row.dataset.slug;
@@ -311,6 +429,7 @@
     var worst = st.worst, best = st.best;
     M.layer.clearLayers(); M.markers = [];
     M.items.forEach(function (it) {
+      if (M.only && it.slug !== M.only) return;
       var b = q[it.slug], k = b ? keyOf(b) : null;
       // 0 = best, 1 = worst
       var pos = k == null || best == null || worst === best ? 1 : Math.abs(k - best) / Math.abs(worst - best);
@@ -333,19 +452,25 @@
   // Side list: branches near the map centre (or the user), best quote first, then distance.
   function listNear() {
     var c = M.me || [M.map.getCenter().lat, M.map.getCenter().lng];
-    var near = M.markers.filter(function (x) { return x.k != null; })
+    var near = M.markers.filter(function (x) { return M.only || x.k != null; })
       .map(function (x) { x.d = km(c, [x.it.lat, x.it.lon]); return x; })
-      .filter(function (x) { return x.d < 5; })
-      .sort(function (a, b) { return better(a.k, b.k) || a.d - b.d; })
-      .slice(0, 12);
-    $('m-list').innerHTML = '<li class="head">' + esc(T.map_near) + ' · ' + S.ccy + '</li>' + near.map(function (x, i) {
+      .filter(function (x) { return M.only || x.d < 5; })
+      .sort(function (a, b) { return M.only ? a.d - b.d : better(a.k, b.k) || a.d - b.d; })
+      .slice(0, M.only ? 30 : 12);
+    var f = $('m-filter');
+    if (f) {
+      f.hidden = !M.only;
+      if (M.only) f.innerHTML = '<span>' + esc(tr(T.map_only, { bank: bankName(M.only) })) + '</span><button type="button" id="m-all">' + esc(T.map_all) + ' ×</button>';
+    }
+    $('m-list').innerHTML = '<li class="head">' + esc(M.only ? bankName(M.only) : T.map_near) + ' · ' + S.ccy + '</li>' + near.map(function (x, i) {
+      if (x.k == null) return '<li data-i="' + M.markers.indexOf(x) + '"><b>' + esc(x.it.addr || x.name) + '</b><span></span><small>' + fmt(x.d, 1) + ' ' + esc(T.map_km) + '</small></li>';
       return '<li data-i="' + M.markers.indexOf(x) + '"><b>' + esc(x.name) + '</b><span class="r' + (x.isBest ? ' best' : '') + '">' + rate(x.k) + '</span>' +
         '<small>' + (x.it.addr ? esc(x.it.addr) + ' · ' : '') + fmt(x.d, 1) + ' ' + esc(T.map_km) + '</small></li>';
     }).join('');
   }
   function initMap() {
-    if (M.map) return;
-    loadLeaflet().then(function () {
+    if (M.ready) return M.ready;
+    return M.ready = loadLeaflet().then(function () {
       M.map = L.map('m-map', { scrollWheelZoom: false, preferCanvas: true }).setView([41.3111, 69.2797], 12);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
@@ -356,17 +481,42 @@
       drawMap();
     });
   }
+  // Show only one bank's branches: near the user / map centre, or one given branch.
+  function showOnMap(slug, it) {
+    if (!mapSec || !M.items) return;
+    M.only = slug;
+    mapSec.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
+    initMap().then(function () {
+      drawMap();
+      if (it) {
+        var mk = M.markers.filter(function (x) { return x.it === it; })[0];
+        M.map.setView([it.lat, it.lon], 16);
+        if (mk) setTimeout(function () { mk.m.openPopup(); }, 300);
+        return;
+      }
+      var c = M.me || [41.3111, 69.2797];
+      var pts = M.markers.map(function (x) { return [x.it.lat, x.it.lon, km(c, [x.it.lat, x.it.lon])]; })
+        .sort(function (a, b) { return a[2] - b[2]; }).slice(0, 8).map(function (p) { return [p[0], p[1]]; });
+      if (M.me) pts.push(M.me);
+      if (pts.length) M.map.fitBounds(pts, { padding: [40, 40], maxZoom: 15 });
+    });
+  }
   var mapSec = $('map');
   if (mapSec) {
     fetch('/api/branches.php?v=' + (D.bv || 0)).then(function (r) { return r.json(); }).then(function (d) {
       if (!d.items || !d.items.length) return;
       M.items = d.items;
       mapSec.hidden = false;
+      if (M.wait) { M.wait(); M.wait = null; }
       if ('IntersectionObserver' in window) {
         var mo = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { mo.disconnect(); initMap(); } }, { rootMargin: '300px' });
         mo.observe(mapSec);
       } else initMap();
     }).catch(function () {});
+    mapSec.addEventListener('click', function (e) {
+      if (!e.target.closest('#m-all')) return;
+      M.only = null; drawMap();
+    });
     $('m-list').addEventListener('click', function (e) {
       var li = e.target.closest('li[data-i]'); if (!li) return;
       var x = M.markers[+li.dataset.i]; M.map.setView([x.it.lat, x.it.lon], 16); x.m.openPopup();
@@ -383,7 +533,8 @@
           if (!M.map) return setTimeout(go, 100);
           M.map.setView(M.me, 14);
           L.marker(M.me, { icon: L.divIcon({ className: '', html: '<div class="me-dot"></div>', iconSize: [16, 16] }) }).addTo(M.map);
-          listNear();
+          if (M.only) drawMap(); else listNear();
+          var dt = document.querySelector('.detail'); if (dt && S.open) renderNearBank(dt, S.open);
         };
         go();
       }, function () { btn.classList.remove('is-busy'); $('m-sub').textContent = T.map_denied; }, { enableHighAccuracy: true, timeout: 10000 });

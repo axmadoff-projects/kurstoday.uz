@@ -197,6 +197,7 @@ $initial = $view->banksBySell($first);
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/></svg>
         <span><?= $view->e($t['map_locate']) ?></span></button>
     </div>
+    <div class="mapfilter" id="m-filter" hidden></div>
     <div class="mapbox reveal">
       <div id="m-map" class="mapbox__map" role="region" aria-label="<?= $view->e($t['map_title']) ?>"></div>
       <ol class="mapbox__list" id="m-list"></ol>
