@@ -12,7 +12,7 @@
 
 ## Cron
 
-Ставится автоматически при каждом деплое: строка с меткой `# kurstoday-rates` в crontab пользователя сайта, раз в 30 минут. Лог: `storage/cron.log`. Проверить на сервере: `crontab -u fixupapplian_usr -l`.
+Ставится автоматически при каждом деплое: строка с меткой `# kurstoday-rates` в crontab пользователя сайта, раз в 30 минут. Лог: `storage/cron.log`. Проверить на сервере: `crontab -u kurstoday_usr -l`.
 
 ## Деплой
 

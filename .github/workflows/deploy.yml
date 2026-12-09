@@ -10,9 +10,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  DEPLOY_PATH: /var/www/fixupapplian_usr/data/www/kurstoday.uz
+  DEPLOY_PATH: /var/www/kurstoday_usr/data/www/kurstoday.uz
   # Site owner in FASTPANEL. Files are chowned to it when deploying as root.
-  SITE_OWNER: fixupapplian_usr
+  SITE_OWNER: kurstoday_usr
 
 jobs:
   test:
@@ -89,4 +89,9 @@ jobs:
           if [ "$(id -u)" = "0" ]; then CT="crontab -u $2"; else CT="crontab"; fi
           { $CT -l 2>/dev/null | grep -v '# kurstoday-rates' || true; echo "$LINE"; } | $CT -
           echo "cron installed:"; $CT -l | grep '# kurstoday-rates'
+          # One-off cleanup: the site used to live under fixupapplian_usr. Drop only our marked line there.
+          if [ "$(id -u)" = "0" ] && OLD=$(crontab -u fixupapplian_usr -l 2>/dev/null) && printf '%s\n' "$OLD" | grep -q '# kurstoday-rates'; then
+            printf '%s\n' "$OLD" | grep -v '# kurstoday-rates' | crontab -u fixupapplian_usr -
+            echo "removed old cron line from fixupapplian_usr"
+          fi
           REMOTE
