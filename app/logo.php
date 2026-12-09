@@ -1,12 +1,20 @@
 <?php
-/** Inline KursToday logo without the tile: arch with two arrows that swap direction (CSS animation), plus wordmark. */
+/** Inline KursToday logo without the tile: blue tile, white arch, two arrows that slide like an exchange (CSS animation), plus wordmark. */
 function kt_logo(bool $text = true): string
 {
-    $mark = '<svg class="kt-mark" viewBox="26 13 68 95" aria-hidden="true">'
-        . '<path class="kt-arch" d="M28 106V58Q30 32 60 15Q90 32 92 58V106Z"/>'
-        . '<g class="kt-a kt-a1"><rect x="40" y="56" width="30" height="8" rx="2"/><polygon points="68,48 81,60 68,72"/></g>'
-        . '<g class="kt-a kt-a2"><rect x="50" y="78" width="30" height="8" rx="2"/><polygon points="52,70 39,82 52,94"/></g>'
-        . '</svg>';
+    static $n = 0;
+    $id = 'ktc' . (++$n);
+    // Blue tile, white arch; arrows slide out and back in, like an exchange (clipped to the arch).
+    $arch = 'M22 112V56Q24 26 60 6Q96 26 98 56V112Z';
+    $mark = '<svg class="kt-mark" viewBox="0 0 120 120" aria-hidden="true">'
+        . '<rect class="kt-tile" width="120" height="120" rx="28"/>'
+        . '<g transform="translate(60 60) scale(.72) translate(-60 -59)">'
+        . '<clipPath id="' . $id . '"><path d="' . $arch . '"/></clipPath>'
+        . '<path class="kt-arch" d="' . $arch . '"/>'
+        . '<g clip-path="url(#' . $id . ')">'
+        . '<g class="kt-a kt-a1"><rect x="38" y="54" width="32" height="9" rx="2"/><polygon points="68,45 82,58.5 68,72"/></g>'
+        . '<g class="kt-a kt-a2"><rect x="50" y="78" width="32" height="9" rx="2"/><polygon points="52,69 38,82.5 52,96"/></g>'
+        . '</g></g></svg>';
     if (!$text) {
         return $mark;
     }

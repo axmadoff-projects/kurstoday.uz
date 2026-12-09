@@ -44,29 +44,36 @@ h2 { font-size: clamp(24px, 3vw, 32px); font-weight: 800; }
 .top__in, .marquee { position: relative; z-index: 1; }
 .top__in { display: flex; align-items: center; gap: 20px; height: 66px; }
 .kt-logo { display: inline-flex; align-items: center; gap: 9px; flex: none; text-decoration: none; }
-.kt-mark { height: 34px; width: auto; display: block; overflow: visible; }
-.kt-word { height: 22px; width: auto; display: block; margin-top: 3px; }
+.kt-mark { height: 34px; width: 34px; display: block; overflow: visible; }
+.kt-word { height: 20px; width: auto; display: block; margin-top: 2px; }
+.kt-tile { fill: #1652f0; }
+.top .kt-mark { filter: drop-shadow(0 4px 10px rgba(0,0,0,.25)); }
+.top .kt-tile { stroke: rgba(255,255,255,.35); stroke-width: 3; }
 .kt-arch { fill: #fff; }
 .kt-a1 { fill: #1652f0; }
 .kt-a2 { fill: #16b45c; }
 .kt-w1 { fill: #fff; }
 .kt-w2 { fill: #2bd46f; }
-.kt-logo--foot .kt-mark { height: 28px; }
-.kt-logo--foot .kt-word { height: 18px; }
-.kt-logo--foot .kt-arch { fill: #1652f0; }
-.kt-logo--foot .kt-a1 { fill: #fff; }
-.kt-logo--foot .kt-a2 { fill: #2bd46f; }
+.kt-logo--foot .kt-mark { height: 28px; width: 28px; }
+.kt-logo--foot .kt-word { height: 17px; }
 .kt-logo--foot .kt-w1 { fill: #0b1b3f; }
 .kt-logo--foot .kt-w2 { fill: #16a34a; }
-/* Arrows swap direction every 5 s: right <-> left. */
-.kt-a { transform-box: view-box; transform-origin: 60px 0; animation: ktSwap 10s cubic-bezier(.5,-0.35,.35,1.4) infinite; }
-.kt-a2 { animation-delay: .12s; }
-@keyframes ktSwap {
-  0%, 44% { transform: scaleX(1); }
-  50%, 94% { transform: scaleX(-1); }
-  100% { transform: scaleX(1); }
+/* Exchange: every 5 s the blue arrow slides out to the right and the green one to the left, then both come back in. */
+.kt-a { animation: ktOut 5s cubic-bezier(.6,0,.3,1) infinite; }
+.kt-a2 { animation-name: ktIn; animation-delay: .1s; }
+@keyframes ktOut {
+  0%, 70% { transform: translateX(0); }
+  82% { transform: translateX(48px); }
+  82.01% { transform: translateX(-48px); }
+  96%, 100% { transform: translateX(0); }
 }
-.kt-logo:hover .kt-mark { transform: translateY(-1px) scale(1.05); }
+@keyframes ktIn {
+  0%, 70% { transform: translateX(0); }
+  82% { transform: translateX(-48px); }
+  82.01% { transform: translateX(48px); }
+  96%, 100% { transform: translateX(0); }
+}
+.kt-logo:hover .kt-mark { transform: rotate(-6deg) scale(1.06); }
 .kt-mark { transition: transform .3s cubic-bezier(.3,1.4,.5,1); }
 .nav { display: flex; gap: 6px; margin-right: auto; }
 .nav { margin-right: 0; }
@@ -354,8 +361,8 @@ h1 { background: linear-gradient(90deg, var(--ink) 0%, var(--ink) 55%, var(--blu
   .block__head .share span { display: none; }
   .live > span:not(.dot):not(.live__k):last-child, .live__sep { display: none; }
   .live { padding: 6px 10px; gap: 6px; }
-  .top .kt-mark { height: 30px; }
-  .top .kt-word { height: 19px; }
+  .top .kt-mark { height: 30px; width: 30px; }
+  .top .kt-word { height: 18px; }
 }
 
 /* Bank history */
