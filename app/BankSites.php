@@ -105,7 +105,7 @@ final class BankSites
                 }
                 $q = self::parse($slug, $res, $cbu, $config['currencies']);
                 if (!$q) {
-                    throw new RuntimeException('no rates found');
+                    throw new RuntimeException('no rates found: ' . mb_substr(self::textOf($res), 0, 120));
                 }
                 $quotes[$slug] = $q;
                 $status[$slug] = ['ok' => true, 'ccy' => implode(',', array_keys($q))];

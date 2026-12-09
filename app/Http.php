@@ -33,10 +33,17 @@ final class Http
             curl_multi_add_handle($mh, $ch);
             $handles[$key] = $ch;
         }
+        $errors = [];
         do {
             $status = curl_multi_exec($mh, $running);
             if ($running) {
                 curl_multi_select($mh, 1.0);
+            }
+            // curl_error() is empty for multi handles: read each transfer's result here.
+            while ($info = curl_multi_info_read($mh)) {
+                if ($info['result'] !== CURLE_OK) {
+                    $errors[spl_object_id($info['handle'])] = curl_strerror($info['result']);
+                }
             }
         } while ($running && $status === CURLM_OK);
 
@@ -44,7 +51,7 @@ final class Http
         foreach ($handles as $key => $ch) {
             $body = curl_multi_getcontent($ch);
             $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-            $err = curl_error($ch);
+            $err = $errors[spl_object_id($ch)] ?? curl_error($ch);
             $out[$key] = (is_string($body) && $body !== '' && $code >= 200 && $code < 300)
                 ? $body
                 : new RuntimeException("HTTP $code $err " . (is_string($body) ? mb_substr(trim(strip_tags($body)), 0, 80) : ''));
