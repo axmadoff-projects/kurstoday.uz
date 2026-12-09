@@ -105,10 +105,25 @@
     $('f-save').textContent = tr(T.save_vs_worst, { x: totFmt(save) });
     // Next banks after the winner; banks with the same best rate come first and are marked.
     var alt = byBest.slice(1, 4);
+    // Wider gaps between digit groups: "1 213 000" instead of a tight "1213000".
+    var spaced = function (s) { return esc(s).replace(/[\u00a0\u202f]/g, '<span class="gap"></span>'); };
+    var range = st.worst != null && st.best != null ? Math.abs(tot(st.worst) - tot(st.best)) : 0;
     $('f-alt').innerHTML = alt.map(function (b, i) {
-      var tie = keyOf(b) === st.best;
-      return '<li' + (tie ? ' class="tie"' : '') + '><span><em>' + (i + 2) + '</em>' + esc(b.name) +
-        (tie ? ' <i>' + esc(T.same_rate) + '</i>' : '') + '</span><b>' + totFmt(tot(keyOf(b))) + '</b></li>';
+      var k = keyOf(b);
+      var tie = k === st.best;
+      var d = Math.abs(tot(k) - tot(st.best));
+      // buy: you pay more (or, counting in sums, get less currency); sell: you get less (or need more currency)
+      var word = S.unit === 'uzs' ? (S.mode === 'buy' ? T.alt_less : T.alt_more) : (S.mode === 'buy' ? T.alt_dearer : T.alt_less);
+      var close = range > 0 ? Math.max(6, Math.round(100 - d / range * 100)) : 100;
+      return '<li class="alt' + (tie ? ' tie' : '') + '" style="--d:' + (i * 90) + 'ms;--w:' + close + '%">' +
+        '<div class="alt__top"><em class="alt__rank r' + (i + 2) + '">' + (i + 2) + '</em>' + avatar(b.name) +
+          '<strong class="alt__name">' + esc(b.name) + '</strong>' +
+          (b.site ? '<span class="alt__src" title="' + esc(T.src_site_t) + '"></span>' : '') + '</div>' +
+        '<b class="alt__total">' + spaced(totFmt(tot(k))) + '</b>' +
+        '<div class="alt__meta"><span>1 ' + esc(S.ccy) + ' = ' + spaced(rate(k)) + ' ' + esc(T.sum) + '</span>' +
+          (tie ? '<span class="alt__tag alt__tag--tie">' + esc(T.same_rate) + '</span>'
+               : '<span class="alt__tag">' + spaced(tr(word, { x: totFmt(d) })) + '</span>') + '</div>' +
+        '<span class="alt__bar" aria-hidden="true"><span></span></span></li>';
     }).join('');
   }
 

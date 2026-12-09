@@ -532,9 +532,33 @@ h1 { background: linear-gradient(90deg, var(--ink) 0%, var(--ink) 55%, var(--blu
 .term__out { margin: 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
 .term .finder__bank { font-size: clamp(22px, 2.2vw, 30px); }
 .term__alt { grid-column: 1 / -1; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; border: 0; }
-.term__alt li { border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; display: flex; justify-content: space-between; gap: 10px; align-items: center; background: #fff; }
-.term__alt li:last-child { border-bottom: 1px solid var(--line); }
-.term__alt li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term__alt li.alt { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 8px; background: linear-gradient(180deg, #fff, #f8faff); font-size: 14px;
+  opacity: 0; transform: translateY(10px); animation: altIn .55s cubic-bezier(.2,.8,.2,1) var(--d) forwards; transition: transform .25s, box-shadow .25s, border-color .25s; }
+.term__alt li.alt:last-child { border-bottom: 1px solid var(--line); }
+.term__alt li.alt:hover { transform: translateY(-3px); box-shadow: 0 14px 30px -14px rgba(22,82,240,.35); border-color: #c9d8ff; }
+.term__alt li.alt.tie { background: linear-gradient(180deg, #fff, #effbf4); border-color: #bfe9d0; }
+@keyframes altIn { to { opacity: 1; transform: none; } }
+.alt__top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.alt__top .ava { width: 28px; height: 28px; font-size: 11px; flex: none; }
+.term__alt .alt__rank { margin: 0; font-style: normal; flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; color: #fff; background: #94a3b8; }
+.alt__rank.r2 { background: linear-gradient(135deg, #c7d0dc, #8c9aae); }
+.alt__rank.r3 { background: linear-gradient(135deg, #e7b98a, #b9763f); }
+.alt__rank.r4 { background: linear-gradient(135deg, #9db5f5, #5a7fe0); }
+.alt__name { font-weight: 800; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.alt__src { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #12a56b; box-shadow: 0 0 0 3px rgba(18,165,107,.15); margin-left: auto; }
+.alt__total { font-size: 21px; font-weight: 800; letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: var(--ink); line-height: 1.1; }
+.tie .alt__total { color: var(--green); }
+span.gap { display: inline-block; width: .2em; }
+.alt__meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.term__alt .alt__tag { font-style: normal; font-size: 11.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: #fff1f0; color: #d23f31; white-space: nowrap; }
+.term__alt .alt__tag--tie { background: var(--green-soft); color: var(--green); position: relative; overflow: hidden; }
+.alt__tag--tie::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.75) 50%, transparent 70%); transform: translateX(-100%); animation: altShine 2.8s ease-in-out 1s infinite; }
+@keyframes altShine { 60%, 100% { transform: translateX(100%); } }
+.alt__bar { height: 4px; border-radius: 4px; background: #edf1f8; overflow: hidden; }
+.alt__bar span { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #1652f0, #16b45c); animation: altBar 1s cubic-bezier(.2,.8,.2,1) calc(var(--d) + .25s) forwards; }
+.tie .alt__bar span { background: #16b45c; }
+@keyframes altBar { to { width: var(--w); } }
+@media (prefers-reduced-motion: reduce) { .term__alt li.alt, .alt__bar span { animation: none; opacity: 1; transform: none; width: var(--w); } .alt__tag--tie::after { display: none; } }
 .amount em { font-style: normal; font-size: 13px; font-weight: 800; color: var(--muted); padding-right: 6px; }
 @media (max-width: 960px) {
   .term { grid-template-columns: minmax(0, 1fr); }
