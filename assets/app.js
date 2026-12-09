@@ -492,7 +492,7 @@
       document.querySelectorAll('.ai .bars, .ai .tr').forEach(function (el) { el.classList.add('go'); });
     };
     if ('IntersectionObserver' in window && !REDUCED) {
-      var aio = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { aio.disconnect(); go(); } }, { threshold: .25 });
+      var aio = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { aio.disconnect(); go(); } }, { threshold: .1 });
       aio.observe(aiSec);
     } else go();
     ['ai-rank-list', 'ai-gap-list'].forEach(function (id) {
