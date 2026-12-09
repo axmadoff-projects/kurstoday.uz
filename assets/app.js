@@ -52,7 +52,7 @@
 
   // ---------- state ----------
   var ccys = Object.keys(D.banks || {});
-  var S = { mode: 'buy', ccy: document.body.dataset.ccy && ccys.indexOf(document.body.dataset.ccy) !== -1 ? document.body.dataset.ccy : ccys[0], amount: 100, sort: 'best', q: '', all: false, open: null, range: 'day' };
+  var S = { mode: 'buy', ccy: document.body.dataset.ccy && ccys.indexOf(document.body.dataset.ccy) !== -1 ? document.body.dataset.ccy : ccys[0], amount: 100, unit: 'ccy', sort: 'best', q: '', all: false, open: null, range: 'day' };
 
   // key rate for the user's action: buying currency -> bank sells (lower is better); selling -> bank buys (higher is better)
   function keyOf(b) { return S.mode === 'buy' ? b.sell : b.buy; }
@@ -78,6 +78,11 @@
     return { best: best, worst: worst, minSpread: spreads.length ? Math.min.apply(null, spreads) : null };
   }
 
+  // What the user pays/gets at a bank rate k. Amount in currency -> sums; amount in sums -> currency.
+  function tot(k) { return k == null ? null : S.unit === 'uzs' ? S.amount / k : S.amount * k; }
+  function totFmt(v) { return S.unit === 'uzs' ? money(v, S.ccy) : money(Math.round(v), 'UZS'); }
+  function amountLabel() { return S.unit === 'uzs' ? fmt(S.amount, 0) + ' ' + T.sum : fmt(S.amount, S.amount % 1 ? 2 : 0) + ' ' + S.ccy; }
+
   // ---------- finder ----------
   function renderFinder(list, st) {
     if (!$('f-bank')) return;
@@ -90,18 +95,18 @@
       $('f-bank').textContent = name;
       var res = $('f-bank').parentNode; res.classList.remove('flash'); void res.offsetWidth; res.classList.add('flash');
     }
-    $('f-total-label').textContent = S.mode === 'buy' ? T.you_pay : T.you_get;
-    if (top) countTo($('f-total'), S.amount * st.best, function (v) { return money(Math.round(v), 'UZS'); }); else $('f-total').textContent = '—';
+    $('f-total-label').textContent = S.unit === 'uzs' ? (S.mode === 'buy' ? T.you_receive : T.you_need) : (S.mode === 'buy' ? T.you_pay : T.you_get);
+    if (top) countTo($('f-total'), tot(st.best), totFmt); else $('f-total').textContent = '—';
     $('f-rate').textContent = top ? T.rate_at + ' ' + rate(st.best) + ' ' + T.sum + ' · ' + T.cbu_on + ' ' + rate(D.cbu[S.ccy] && D.cbu[S.ccy].r) : '';
-    var save = top ? Math.abs(st.worst - st.best) * S.amount : 0;
-    $('f-save').hidden = !(save > 0);
-    $('f-save').textContent = tr(T.save_vs_worst, { x: money(save, 'UZS') });
+    var save = top ? Math.abs(tot(st.worst) - tot(st.best)) : 0;
+    $('f-save').hidden = !(save > 0.004);
+    $('f-save').textContent = tr(T.save_vs_worst, { x: totFmt(save) });
     // Next banks after the winner; banks with the same best rate come first and are marked.
     var alt = byBest.slice(1, 4);
     $('f-alt').innerHTML = alt.map(function (b, i) {
       var tie = keyOf(b) === st.best;
       return '<li' + (tie ? ' class="tie"' : '') + '><span><em>' + (i + 2) + '</em>' + esc(b.name) +
-        (tie ? ' <i>' + esc(T.same_rate) + '</i>' : '') + '</span><b>' + money(S.amount * keyOf(b), 'UZS') + '</b></li>';
+        (tie ? ' <i>' + esc(T.same_rate) + '</i>' : '') + '</span><b>' + totFmt(tot(keyOf(b))) + '</b></li>';
     }).join('');
   }
 
@@ -116,14 +121,17 @@
       '<span class="num' + (keyCol === 'buy' ? ' is-key' : ' not-key') + '" title="' + esc(T.buy_hint) + '">' + esc(T.col_buy) + '</span>' +
       '<span class="num' + (keyCol === 'sell' ? ' is-key' : ' not-key') + '" title="' + esc(T.sell_hint) + '">' + esc(T.col_sell) + '</span>' +
       '<span class="num hide-s" title="' + esc(T.spread_hint) + '">' + esc(T.col_spread) + '</span>' +
-      '<span class="num">' + esc(T.col_total) + ' · ' + fmt(S.amount, S.amount % 1 ? 2 : 0) + ' ' + S.ccy + '</span></div>';
+      '<span class="num">' + esc(T.col_total) + ' · ' + amountLabel() + '</span></div>';
     var html = shown.map(function (b) {
       var k = keyOf(b);
       var isTop = k != null && k === st.best;
       var isFair = b.spread != null && b.spread === st.minSpread;
       var rank = list.indexOf(b) + 1;
-      var total = k != null ? S.amount * k : null;
-      var diff = k != null && st.best != null ? Math.abs(k - st.best) * S.amount : 0;
+      var total = tot(k);
+      var diff = k != null && st.best != null ? Math.abs(tot(k) - tot(st.best)) : 0;
+      var dec = S.unit === 'uzs' ? 2 : 0;
+      // In sums mode buying gets you less currency at a worse bank, selling needs more of it.
+      var sign = S.unit === 'uzs' ? (S.mode === 'buy' ? '−' : '+') : (S.mode === 'buy' ? '+' : '−');
       var cell = function (v, col) {
         return '<span class="num' + (col === keyCol ? ' is-key' + (isTop ? ' is-top' : '') : ' not-key') + '">' + (v == null ? '<span class="muted">' + esc(T.no_quote) + '</span>' : rate(v)) + '</span>';
       };
@@ -134,7 +142,7 @@
           (isFair && !isTop ? '<span class="tag tag--fair">' + esc(T.fair_badge) + '</span>' : '') + '</span></span>' +
         cell(b.buy, 'buy') + cell(b.sell, 'sell') +
         '<span class="num hide-s">' + (b.spread == null ? '—' : rate(b.spread)) + '</span>' +
-        '<span class="row__total">' + (total == null ? '—' : '<b>' + fmt(total, 0) + '</b>' + (diff > 0 ? '<small>' + (S.mode === 'buy' ? '+' : '−') + fmt(diff, 0) + '</small>' : '')) + '</span>' +
+        '<span class="row__total">' + (total == null ? '—' : '<b>' + fmt(total, dec) + '</b>' + (diff > 0.004 ? '<small>' + sign + fmt(diff, dec) + '</small>' : '')) + '</span>' +
         '</div>';
     }).join('');
     // FLIP: remember where each bank row was, swap the markup, then slide rows from old to new place.
@@ -167,6 +175,7 @@
     var st = stats(list);
     renderFinder(list, st);
     renderList(list, st);
+    renderSpread(list, st);
     if (typeof drawMap === 'function' && M && M.map) drawMap();
   }
 
@@ -180,6 +189,11 @@
     document.querySelectorAll('.js-ccy').forEach(function (g) {
       var b = g.querySelector('[data-ccy="' + S.ccy + '"]'); if (b) radio(g, b);
     });
+    document.querySelectorAll('.js-unit').forEach(function (g) {
+      radio(g, g.querySelector('[data-unit="' + S.unit + '"]'));
+      g.querySelector('.js-unit-ccy').textContent = S.ccy;
+    });
+    document.querySelectorAll('.js-amount-unit').forEach(function (el) { el.textContent = S.unit === 'uzs' ? T.sum : S.ccy; });
     document.querySelectorAll('.js-amount').forEach(function (i) {
       if (i !== except && parseAmount(i.value) !== S.amount) i.value = group(String(S.amount).replace('.', ','));
     });
@@ -205,7 +219,15 @@
     var m = e.target.closest('.js-mode [data-mode]');
     if (m) { S.mode = m.dataset.mode; update(); return; }
     var c = e.target.closest('.js-ccy [data-ccy]');
-    if (c) { S.ccy = c.dataset.ccy; update(); }
+    if (c) { S.ccy = c.dataset.ccy; update(); return; }
+    var u = e.target.closest('.js-unit [data-unit]');
+    if (u && u.dataset.unit !== S.unit) {
+      // Keep the same money: 100 USD <-> 1 212 000 sum at the best rate.
+      var k = stats(ranked()).best;
+      if (k) S.amount = S.unit === 'ccy' ? Math.round(S.amount * k / 1000) * 1000 : Math.round(S.amount / k);
+      S.unit = u.dataset.unit;
+      syncControls(); render(); saveHash();
+    }
   });
   document.querySelectorAll('.js-amount').forEach(function (i) {
     i.value = group(i.value);
@@ -214,13 +236,13 @@
 
   // State in the address (#USD-sell-500), so a link opens the same view.
   function saveHash() {
-    var h = '#' + S.ccy + '-' + S.mode + '-' + S.amount;
+    var h = '#' + S.ccy + '-' + S.mode + '-' + S.amount + (S.unit === 'uzs' ? '-uzs' : '');
     if (location.hash !== h && history.replaceState) history.replaceState(null, '', h);
   }
   (function readHash() {
-    var m = /^#([A-Z]{3})-(buy|sell)-([\d.]+)$/.exec(location.hash);
+    var m = /^#([A-Z]{3})-(buy|sell)-([\d.]+)(-uzs)?$/.exec(location.hash);
     if (!m || ccys.indexOf(m[1]) === -1) return;
-    S.ccy = m[1]; S.mode = m[2]; S.amount = parseFloat(m[3]) || S.amount;
+    S.ccy = m[1]; S.mode = m[2]; S.amount = parseFloat(m[3]) || S.amount; if (m[4]) S.unit = 'uzs';
   })();
   var share = $('b-share');
   if (share) share.addEventListener('click', function () {
@@ -236,6 +258,77 @@
   });
   if ($('b-search')) $('b-search').addEventListener('input', function () { S.q = this.value; render(); });
   if ($('b-more')) $('b-more').addEventListener('click', function () { S.all = !S.all; render(); });
+
+  // ---------- spread: every bank as a dot on one axis ----------
+  function renderSpread(list, st) {
+    var ax = $('sp-axis'); if (!ax) return;
+    var cbu = D.cbu[S.ccy] && D.cbu[S.ccy].r;
+    var pts = list.filter(function (b) { return keyOf(b) != null; });
+    if (!pts.length) { ax.hidden = true; return; }
+    ax.hidden = false;
+    var vals = pts.map(keyOf).concat(cbu ? [cbu] : []);
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), pad = (hi - lo) * 0.06 || 1;
+    lo -= pad; hi += pad;
+    // Buying: cheapest (best) on the left. Selling: highest (best) on the left.
+    var X = function (v) { var p = (v - lo) / (hi - lo) * 100; return S.mode === 'buy' ? p : 100 - p; };
+    // Stack banks that share a rate.
+    var seen = {}, dots = ax._dots || (ax._dots = {});
+    var keep = {};
+    pts.sort(function (a, b) { return better(keyOf(a), keyOf(b)) || a.name.localeCompare(b.name); }).forEach(function (b, i) {
+      var k = keyOf(b), lvl = seen[k] = (seen[k] || 0) + 1;
+      var el = dots[b.slug];
+      if (!el) {
+        el = dots[b.slug] = document.createElement('button');
+        el.type = 'button'; el.className = 'sp__dot'; el.dataset.slug = b.slug;
+        el.style.left = (cbu ? X(cbu) : 50) + '%'; el.style.setProperty('--lvl', 0);
+        el.innerHTML = '<span class="sp__tip"></span>';
+        ax.appendChild(el);
+      }
+      keep[b.slug] = 1;
+      el.classList.toggle('is-best', k === st.best);
+      el.classList.toggle('is-worst', k === st.worst && st.worst !== st.best);
+      el.style.transitionDelay = (REDUCED ? 0 : Math.min(i, 30) * 18) + 'ms';
+      el.querySelector('.sp__tip').innerHTML = '<b>' + esc(b.name) + '</b>' + rate(k) + ' ' + esc(T.sum);
+      el.setAttribute('aria-label', b.name + ' ' + rate(k));
+      if (ax._live) requestAnimationFrame(function () { el.style.left = X(k) + '%'; el.style.setProperty('--lvl', lvl - 1); });
+    });
+    Object.keys(dots).forEach(function (s) { if (!keep[s]) { dots[s].remove(); delete dots[s]; } });
+    var cl = ax.querySelector('.sp__cbu');
+    if (!cl) { cl = document.createElement('div'); cl.className = 'sp__cbu'; ax.appendChild(cl); }
+    cl.hidden = !cbu;
+    if (cbu) { cl.style.left = X(cbu) + '%'; cl.innerHTML = '<span>' + esc(T.sp_cbu) + ' ' + rate(cbu) + '</span>'; }
+    var maxLvl = Math.max.apply(null, Object.keys(seen).map(function (k) { return seen[k]; }));
+    ax.style.setProperty('--rows', Math.max(3, maxLvl));
+    $('sp-lo').textContent = '◀ ' + rate(st.best);
+    $('sp-hi').textContent = rate(st.worst) + ' ▶';
+    // Key numbers.
+    var gap = Math.abs(st.worst - st.best);
+    $('sp-gap').textContent = rate(gap) + ' ' + T.sum;
+    $('sp-gap-n').textContent = tr(T.sp_per, { a: fmt(100, 0) + ' ' + S.ccy, x: money(gap * 100, 'UZS') });
+    var keys = pts.map(keyOf), avg = keys.reduce(function (a, b) { return a + b; }, 0) / keys.length;
+    if (cbu) {
+      var dp = (avg - cbu) / cbu * 100;
+      $('sp-avg').textContent = (dp > 0 ? '+' : '') + fmt(dp, 2) + '%';
+      $('sp-avg-n').textContent = rate(Math.round(avg)) + ' / ' + rate(cbu);
+      var near = keys.filter(function (v) { return Math.abs(v - cbu) / cbu <= 0.005; }).length;
+      $('sp-near').textContent = near;
+      $('sp-near-n').textContent = tr(T.sp_of, { n: keys.length });
+    }
+  }
+  var spAx = $('sp-axis');
+  // Dots start on the CBU line and fly to their places when the block scrolls into view.
+  if (spAx) {
+    if ('IntersectionObserver' in window && !REDUCED) {
+      var spo = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { spo.disconnect(); spAx._live = true; render(); } }, { threshold: .35 });
+      spo.observe(spAx);
+    } else spAx._live = true;
+  }
+  if (spAx) spAx.addEventListener('click', function (e) {
+    var d = e.target.closest('.sp__dot'); if (!d) return;
+    S.open = d.dataset.slug; S.all = true; render();
+    var row = document.querySelector('#b-list .row[data-slug="' + d.dataset.slug + '"]');
+    if (row) row.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'center' });
+  });
 
   // ---------- bank rate history ----------
   var RANGES = [['day', 1], ['week', 7], ['month', 30], ['quarter', 90], ['year', 365]];
