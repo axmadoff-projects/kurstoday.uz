@@ -388,3 +388,4 @@ h1 { background: linear-gradient(90deg, var(--ink) 0%, var(--ink) 55%, var(--blu
 .foot__links { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 14px; }
 .foot__links a { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); text-decoration: none; font-weight: 600; }
 .foot__links a:hover { color: var(--blue); }
+#m-map .leaflet-tile-pane{filter:saturate(.7) brightness(1.04)}
