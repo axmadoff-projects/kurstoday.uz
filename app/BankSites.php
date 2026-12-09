@@ -98,7 +98,7 @@ final class BankSites
     {
         $urls = array_map(fn($s) => $s['url'], self::SITES);
         $quotes = $status = [];
-        foreach (Http::multiGet($urls, $config, 25) as $slug => $res) {
+        foreach (Http::multiGet($urls, $config, 45) as $slug => $res) {
             try {
                 if ($res instanceof Throwable) {
                     throw $res;

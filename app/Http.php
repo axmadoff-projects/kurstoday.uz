@@ -25,7 +25,9 @@ final class Http
                 CURLOPT_FOLLOWLOCATION => true,
                 CURLOPT_MAXREDIRS      => 3,
                 CURLOPT_TIMEOUT        => $timeout,
-                CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_CONNECTTIMEOUT => 15,
+                // Several .uz sites publish IPv6 addresses that do not answer: go straight to IPv4.
+                CURLOPT_IPRESOLVE      => CURL_IPRESOLVE_V4,
                 CURLOPT_USERAGENT      => $config['user_agent'],
                 CURLOPT_ENCODING       => '',
                 CURLOPT_HTTPHEADER     => ['Accept: text/html,application/json;q=0.9,*/*;q=0.8', 'Accept-Language: ru,uz;q=0.9,en;q=0.5'],
