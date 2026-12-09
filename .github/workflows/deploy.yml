@@ -55,7 +55,12 @@ jobs:
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
-          ssh-keyscan -t ed25519 -T 15 -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts || { echo "::error::ssh-keyscan failed for the host on port $SSH_PORT"; exit 1; }
+          # One key type = one connection: ufw on the server allows ~6 new SSH connections per 30 s.
+          ssh-keyscan -t ed25519 -T 15 -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          if ! grep -q . ~/.ssh/known_hosts; then
+            echo "::error::ssh-keyscan got no answer from the host on port $SSH_PORT. Check the VPS_HOST and VPS_PORT secrets (the server listens on 22)."
+            exit 1
+          fi
 
       - name: Test SSH connection
         env:
