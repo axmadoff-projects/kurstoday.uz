@@ -358,7 +358,7 @@
   }
   var mapSec = $('map');
   if (mapSec) {
-    fetch('/api/branches.php').then(function (r) { return r.json(); }).then(function (d) {
+    fetch('/api/branches.php?v=' + (D.bv || 0)).then(function (r) { return r.json(); }).then(function (d) {
       if (!d.items || !d.items.length) return;
       M.items = d.items;
       mapSec.hidden = false;

@@ -180,6 +180,8 @@ final class View
             'hist'   => $hist,
             't'      => array_intersect_key($this->t, array_flip($keys)),
             'months' => $this->t['months'],
+            // Cache key for /api/branches.php, so a fresh import is picked up at once.
+            'bv'     => @filemtime($this->config['storage'] . '/branches.json') ?: 0,
         ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
     }
 }
