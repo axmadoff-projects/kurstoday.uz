@@ -57,6 +57,22 @@ jobs:
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
           ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts || { echo "::error::ssh-keyscan failed for the host on port $SSH_PORT"; exit 1; }
 
+      - name: Test SSH connection
+        env:
+          SSH_HOST: ${{ secrets.VPS_HOST }}
+          SSH_USER: ${{ secrets.VPS_USER || 'root' }}
+          SSH_PORT: ${{ secrets.VPS_PORT || '22' }}
+        run: |
+          if ! out=$(ssh -o BatchMode=yes -o ConnectTimeout=20 -i ~/.ssh/id_deploy -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" "test -d '$(dirname "$DEPLOY_PATH")' && echo parent-ok || echo parent-missing" 2>&1); then
+            echo "::error::SSH failed: $(printf '%s' "$out" | tr '\n' ' ' | sed "s/$SSH_HOST/<host>/g")"
+            exit 1
+          fi
+          echo "$out"
+          if [ "$(printf '%s' "$out" | tail -1)" = "parent-missing" ]; then
+            echo "::error::Folder $(dirname "$DEPLOY_PATH") does not exist on the server"
+            exit 1
+          fi
+
       - name: Upload files
         env:
           SSH_HOST: ${{ secrets.VPS_HOST }}
