@@ -360,10 +360,9 @@ $initial = $view->banksBySell($first);
       <?php endforeach; ?>
     </div>
   </div>
-  <div class="foot__big" aria-hidden="true"><?= kt_word('foot__word') ?></div>
   <div class="wrap foot__bot">
-    <p><?= $view->e($t['sources']) ?></p>
     <p>© <?= date('Y') ?> kurstoday.uz</p>
+    <p class="foot__src"><?= $view->e($t['source_cbu']) ?> <a href="https://cbu.uz" target="_blank" rel="noopener">cbu.uz</a></p>
     <a class="foot__up" href="#top" aria-label="<?= $view->e($t['foot_up']) ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
   </div>
 </footer>
