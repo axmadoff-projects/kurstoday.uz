@@ -22,7 +22,7 @@ final class Http
             CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_USERAGENT      => $config['user_agent'],
             CURLOPT_ENCODING       => '',
-            CURLOPT_HTTPHEADER     => ['Accept-Language: ru,uz;q=0.9,en;q=0.5'],
+            CURLOPT_HTTPHEADER     => $postBody !== null ? ['Accept: application/json, */*'] : ['Accept-Language: ru,uz;q=0.9,en;q=0.5'],
         ]);
         $body = curl_exec($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
@@ -30,7 +30,8 @@ final class Http
         curl_close($ch);
 
         if ($body === false || $code < 200 || $code >= 300) {
-            throw new RuntimeException("GET $url failed: HTTP $code $err");
+            $snippet = is_string($body) ? mb_substr(trim(strip_tags($body)), 0, 120) : '';
+            throw new RuntimeException("GET $url failed: HTTP $code $err $snippet");
         }
         return (string) $body;
     }

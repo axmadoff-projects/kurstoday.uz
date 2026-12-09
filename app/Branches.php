@@ -6,8 +6,9 @@ declare(strict_types=1);
  */
 final class Branches
 {
-    public const QUERY = '[out:json][timeout:120];area["ISO3166-1"="UZ"][admin_level=2]->.uz;'
-        . '(node["amenity"="bank"](area.uz);way["amenity"="bank"](area.uz););out center tags;';
+    // Bounding box of Uzbekistan (south, west, north, east): much lighter for the server than an area lookup.
+    public const QUERY = '[out:json][timeout:90][bbox:37.1,55.9,45.6,73.2];'
+        . '(node["amenity"="bank"];way["amenity"="bank"];);out center tags;';
 
     /** slug => regex (lowercase, Latin and Cyrillic spellings seen in OSM). */
     public const ALIASES = [
@@ -62,7 +63,10 @@ final class Branches
     /** @return list<array{slug:string, name:string, lat:float, lon:float, addr:string, hours:string}> */
     public static function parse(string $json): array
     {
-        $data = json_decode($json, true, 64, JSON_THROW_ON_ERROR);
+        $data = json_decode($json, true, 64);
+        if (!is_array($data)) {
+            throw new RuntimeException('not JSON: ' . mb_substr(trim(strip_tags($json)), 0, 160));
+        }
         $out = [];
         foreach ($data['elements'] ?? [] as $el) {
             $tags = $el['tags'] ?? [];
