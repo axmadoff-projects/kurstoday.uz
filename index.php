@@ -24,6 +24,17 @@ if (preg_match('~^/(ru/)?bank(?:/([a-z0-9-]{1,64}))?(/?)$~', $reqPath, $bm)) {
     require __DIR__ . '/app/bank.php';
     exit;
 }
+if (preg_match('~^/(ru/)?konverter(?:/(\d{1,5})-(usd|eur|rub))?(/?)$~', $reqPath, $cm)) {
+    if ($cm[4] === '') {
+        header('Location: ' . $reqPath . '/', true, 301);
+        exit;
+    }
+    $ru = $cm[1] !== '';
+    $CV_AMOUNT = ($cm[2] ?? '') !== '' ? (int) $cm[2] : null;
+    $CV_CCY = $CV_AMOUNT !== null ? strtoupper($cm[3]) : null;
+    require __DIR__ . '/app/convert.php';
+    exit;
+}
 if ($reqPath === '/index.php') {
     header('Location: /', true, 301);
     exit;

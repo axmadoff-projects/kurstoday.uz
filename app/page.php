@@ -455,6 +455,8 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
       <b><?= $view->e($t['foot_nav']) ?></b>
       <?php foreach ($blocks as $id): ?><a href="#<?= $id ?>"><?= $view->e($t[$navKey[$id]]) ?></a>
       <?php endforeach; ?>
+      <a href="<?= $view->lang === 'ru' ? '/ru/' : '/' ?>konverter/"><?= $view->lang === 'ru' ? 'Конвертер валют' : 'Valyuta konvertori' ?></a>
+      <a href="<?= $view->lang === 'ru' ? '/ru/' : '/' ?>bank/"><?= $view->e($t['all_banks']) ?></a>
       <a href="<?= $view->url($view->lang === 'ru' ? 'uz' : 'ru', $view->pageCcy) ?>"><?= $view->lang === 'ru' ? 'O‘zbekcha' : 'Русский' ?></a>
     </nav>
     <div class="foot__col foot__rates">

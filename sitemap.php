@@ -12,6 +12,9 @@ $lastmod = date('c', $checked);
 $pages = [['', '1.0', true]];
 foreach (['usd', 'eur', 'rub', 'gbp', 'kzt'] as $c) $pages[] = [$c . '/', '0.8', true];
 $pages[] = ['bank/', '0.7', true];
+$pages[] = ['konverter/', '0.7', true];
+foreach (['USD' => [1, 10, 50, 100, 200, 500, 1000], 'EUR' => [1, 10, 100, 500, 1000], 'RUB' => [100, 1000, 5000, 10000]] as $c => $list) // same as app/convert.php
+    foreach ($list as $a) $pages[] = ['konverter/' . $a . '-' . strtolower($c) . '/', '0.6', true];
 $slugs = [];
 foreach ($data['banks'] ?? [] as $list) foreach ($list as $slug => $_) $slugs[$slug] = true;
 ksort($slugs);
