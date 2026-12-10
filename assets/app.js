@@ -129,7 +129,7 @@
       return '<li class="alt' + (tie ? ' tie' : '') + '" style="--d:' + (i * 80) + 'ms;--w:' + close + '%">' +
         '<em class="alt__rank">' + (i + 2) + '</em>' +
         '<span class="alt__who"><strong class="alt__name">' + esc(b.name) + '</strong>' +
-          (b.site ? '<span class="alt__src" title="' + esc(T.src_site_t) + '"></span>' : '') +
+          
           '<span class="alt__bar" aria-hidden="true"><span></span></span></span>' +
         '<span class="alt__rate">' + spaced(rate(k)) + '</span>' +
         '<span class="alt__tag' + (tie ? ' alt__tag--tie' : '') + '">' + (tie ? esc(T.same_rate) : spaced(tr(word, { x: totFmt(d) }))) + '</span></li>';
@@ -166,8 +166,7 @@
         '<span class="row__bank">' + avatar(b.name) + '<span class="row__who"><span class="row__nm">' + esc(b.name) +
           (isTop ? '<span class="tag tag--best">' + esc(T.best_badge) + '</span>' : '') +
           (isFair && !isTop ? '<span class="tag tag--fair">' + esc(T.fair_badge) + '</span>' : '') + '</span>' +
-          '<small class="src' + (b.site ? ' src--site' : '') + '" title="' + esc(b.site ? T.src_site_t : T.src_agg_t) + '">' +
-            (b.site ? '<i aria-hidden="true"></i>' + esc(T.src_site) : 'bank.uz') + (SRC_TIME ? ' · ' + SRC_TIME : '') + '</small></span></span>' +
+          (SRC_TIME ? '<small class="src' + (b.site ? ' src--site' : '') + '"><i aria-hidden="true"></i>' + esc(tr(b.site ? T.upd_at : T.chk_at, { t: SRC_TIME })) + '</small>' : '') + '</span></span>' +
         cell(b.buy, 'buy') + cell(b.sell, 'sell') +
         '<span class="num hide-s">' + (b.spread == null ? '—' : rate(b.spread)) + '</span>' +
         '<span class="row__total">' + (total == null ? '—' : '<b>' + fmt(total, dec) + '</b>' + (diff > 0.004 ? '<small>' + sign + fmt(diff, dec) + '</small>' : '')) + '</span>' +
@@ -547,7 +546,9 @@
   }
 
   // ---------- bank rate history ----------
-  var RANGES = [['day', 1], ['week', 7], ['month', 30], ['quarter', 90], ['year', 365]];
+  // Route in Yandex Maps: opens the app on phones where it is installed, otherwise the website.
+  function routeUrl(dest) { return 'https://yandex.uz/maps/?rtext=~' + dest + '&rtt=auto'; }
+  var RANGES = [['day', 1], ['week', 7], ['fortnight', 14], ['month', 30]];
   var HC = {};
   function loadHist(ccy, slug) {
     var k = ccy + '/' + slug;
@@ -640,7 +641,7 @@
       return dv ? '<em class="' + (dv > 0 ? 'up' : 'down') + '">' + (dv > 0 ? '▲ +' : '▼ ') + rate(dv) + '</em>' : '<em>0</em>';
     };
     var sells = pts.map(function (p) { return p[2]; }).filter(function (v) { return v != null; });
-    var note = rows[0][0] > from + 3600 ? '<p class="detail__note">' + esc(tr(T.hist_since, { d: fmtTime(rows[0][0], 30) })) + '</p>' : '';
+    var note = '';
     body.innerHTML =
       '<div class="hstats">' +
         '<div><span>' + esc(T.col_buy) + '</span><b class="c-buy">' + (last[1] != null ? rate(last[1]) : '—') + '</b>' + delta(1) + '</div>' +
@@ -699,7 +700,7 @@
         var dest = x.it.lat + ',' + x.it.lon;
         return '<li><div><b>' + esc(x.it.addr || x.it.name) + '</b><small>' + fmt(x.d, 1) + ' ' + esc(T.map_km) + (x.it.hours ? ' · ' + esc(x.it.hours) : '') + '</small></div>' +
           '<button type="button" class="btn-s" data-onmap="' + M.items.indexOf(x.it) + '">' + esc(T.near_show) + '</button>' +
-          '<a class="btn-s btn-s--g" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + dest + '">' + esc(T.map_route) + '</a></li>';
+          '<a class="btn-s btn-s--g" target="_blank" rel="noopener" data-track="route" href="' + routeUrl(dest) + '">' + esc(T.map_route) + '</a></li>';
       }).join('') + '</ul>' +
       '<div class="near__foot"><button type="button" class="btn-s btn-s--b" data-allmap="' + esc(slug) + '">' + esc(tr(T.near_all, { n: own.length })) + '</button>' +
       (M.me ? '' : '<button type="button" class="btn-s" data-locate>' + esc(T.map_locate) + '</button>') + '</div>';
@@ -767,8 +768,7 @@
       m.bindPopup('<div class="pop"><b>' + esc(name) + '</b>' + (it.addr ? '<span class="muted">' + esc(it.addr) + '</span>' : '') +
         '<div class="r' + (isBest ? ' best' : '') + '">' + (k == null ? esc(T.no_quote) : rate(k) + ' ' + esc(T.sum)) + '</div>' +
         (k != null ? '<div class="muted">' + esc(T.col_total) + ': ' + money(S.amount * k, 'UZS') + '</div>' : '') +
-        '<a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + dest + '">' + esc(T.map_route) + ' · Google</a>' +
-        '<a target="_blank" rel="noopener" href="https://yandex.uz/maps/?rtext=~' + dest + '&rtt=auto">Yandex</a></div>');
+        '<a target="_blank" rel="noopener" data-track="route" href="' + routeUrl(dest) + '">' + esc(T.map_route) + '</a></div>');
       m.addTo(M.layer);
       if (isBest) m.bringToFront();
       M.markers.push({ m: m, it: it, k: k, isBest: isBest, name: name });

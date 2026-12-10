@@ -3,6 +3,10 @@ declare(strict_types=1);
 
 return [
     'site_url'    => 'https://kurstoday.uz',
+    // Editable from the admin panel (storage/settings.json overrides these).
+    'settings'    => [
+        'telegram_url' => '',
+    ],
     'storage'     => __DIR__ . '/../storage',
     // Currencies shown in the bank table, in tab order.
     'currencies'  => ['USD', 'EUR', 'RUB', 'GBP', 'KZT'],

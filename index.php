@@ -10,6 +10,7 @@ $i18n   = require __DIR__ . '/app/i18n.php';
 $lang  = ($PAGE_LANG ?? $_GET['lang'] ?? '') === 'ru' ? 'ru' : 'uz';
 $pageCcy = isset($PAGE_CCY) && in_array($PAGE_CCY, $config['currencies'], true) ? $PAGE_CCY : null;
 $store = new Store($config['storage']);
+$config['settings'] = array_merge($config['settings'], $store->load('settings') ?? []);
 
 $view = new View($lang, $i18n[$lang], $config, $store->load(), $store->load('history') ?? [], $pageCcy);
 

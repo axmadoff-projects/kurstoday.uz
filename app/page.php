@@ -51,12 +51,10 @@ $initial = $view->banksBySell($first);
       <a href="#spread"><?= $view->e($t['nav_ai']) ?></a>
       <a href="#cbu"><?= $view->e($t['nav_cbu']) ?></a>
     </nav>
-    <?php if ($ccys): $bu = $view->bestOf($first); ?>
-    <a class="live" href="#banks"><span class="dot"></span><span class="live__k"><?= $first ?></span>
-      <span><?= $view->e($t['live_sell']) ?> <b><?= $view->rate((float) ($bu['sell'] ?? 0)) ?></b></span>
-      <span class="live__sep"></span>
-      <span><?= $view->e($t['live_buy']) ?> <b><?= $view->rate((float) ($bu['buy'] ?? 0)) ?></b></span></a>
-    <?php endif; ?>
+    <?php $tg = (string) ($config['settings']['telegram_url'] ?? ''); ?>
+    <a class="tg" href="<?= $view->e($tg !== '' ? $tg : '#') ?>"<?= $tg !== '' ? ' target="_blank" rel="noopener"' : '' ?> data-track="telegram_header">
+      <span class="tg__ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21.5 4.3 2.9 11.5c-1.3.5-1.2 1.2-.2 1.5l4.8 1.5 1.8 5.6c.2.6.4.8.9.8.4 0 .6-.2.9-.5l2.4-2.3 4.9 3.6c.9.5 1.5.2 1.8-.8l3.2-15c.3-1.3-.5-1.9-1.4-1.6Zm-3.4 3.2-8.7 7.9-.3 3.4-1.5-4.8 10-6.3c.5-.3.9-.1.5.2Z" fill="currentColor"/></svg></span>
+      <span class="tg__t"><?= $view->e($t['tg_cta']) ?></span><span class="tg__s"><?= $view->e($t['tg_short']) ?></span></a>
     <nav class="lang" aria-label="Language">
       <a href="<?= $view->url('uz') ?>" <?= $view->lang === 'uz' ? 'aria-current="page"' : '' ?> hreflang="uz">O‘z</a>
       <a href="<?= $view->url('ru') ?>" <?= $view->lang === 'ru' ? 'aria-current="page"' : '' ?> hreflang="ru">Рус</a>
