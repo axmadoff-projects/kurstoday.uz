@@ -203,13 +203,6 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
     </div>
     <p class="hint"><?= $view->e($t['hist_hint']) ?></p>
     <button type="button" class="more" id="b-more" hidden></button>
-    <?php if (!empty($S['feedback'])): ?>
-    <div class="fb" id="fb" hidden>
-      <span class="fb__q"><?= $view->e($t['fb_q']) ?></span>
-      <span class="fb__btns"><button type="button" data-fb="yes"><?= $view->e($t['fb_yes']) ?></button><button type="button" data-fb="no"><?= $view->e($t['fb_no']) ?></button></span>
-      <span class="fb__ok" hidden><?= $view->e($t['fb_thanks']) ?></span>
-    </div>
-    <?php endif; ?>
   </section>
   <?php endif; ?>
   <?php $B['banks'] = ob_get_clean(); ob_start(); ?>

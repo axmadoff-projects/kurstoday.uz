@@ -33,7 +33,7 @@ const PAGES = [
     'system'   => 'Система',
 ];
 const BLOCK_NAMES = [
-    'banks'  => ['Банки по выгодности', 'Таблица всех банков, фильтры, детали банка, отзыв «понятно ли».'],
+    'banks'  => ['Банки по выгодности', 'Таблица всех банков, фильтры, детали банка.'],
     'map'    => ['Отделения на карте', 'Карта отделений и ближайшие отделения.'],
     'cbu'    => ['Курс Центрального банка', 'Карточки валют ЦБ и график за 30 дней.'],
     'spread' => ['Аналитика рынка', 'Сводка, разброс, тренды, рейтинг банков.'],
@@ -154,7 +154,6 @@ if ($action === 'save_blocks') {
     $saved = $store->load('settings') ?? [];
     $saved['blocks'] = Site::normaliseBlocks(array_map(fn($id) => ['id' => $id, 'on' => isset($on[$id])], $order));
     $saved['marquee'] = isset($_POST['marquee']);
-    $saved['feedback'] = isset($_POST['feedback']);
     $store->save($saved, 'settings');
     logAction($store, 'Блоки: ' . implode(' → ', array_map(fn($b) => BLOCK_NAMES[$b['id']][0] . ($b['on'] ? '' : ' (скрыт)'), $saved['blocks'])));
     flash('Порядок и видимость блоков сохранены.');
@@ -329,8 +328,6 @@ function pageDash(Stats $stats, array $names): void
         return $o;
     };
     $clicks = array_sum($ev);
-    $yes = $ev['feedback:yes'] ?? 0;
-    $no = $ev['feedback:no'] ?? 0;
     $pv = $sum($days, 'pv');
     $uv = $sum($days, 'uv');
     $banksOpened = [];
@@ -352,12 +349,6 @@ function pageDash(Stats $stats, array $names): void
       <div class="kpi"><span>Посетители</span><b><?= n($uv) ?></b><?= delta($uv, $sum($prev, 'uv')) ?></div>
       <div class="kpi"><span>Действия (клики)</span><b><?= n($clicks) ?></b><?= delta($clicks, array_sum($evPrev)) ?></div>
       <div class="kpi"><span>Действий на посетителя</span><b><?= $uv ? n($clicks / $uv, 1) : '—' ?></b></div>
-      <div class="kpi kpi--fb"><span>Понятно ли, где выгоднее</span>
-        <?php if ($yes + $no): $p = $yes / ($yes + $no) * 100; ?>
-          <b><?= n($p) ?>%<small> «да»</small></b>
-          <div class="ratio"><i style="width:<?= round($p, 1) ?>%"></i></div><em><?= n($yes) ?> да · <?= n($no) ?> нет</em>
-        <?php else: ?><b>—</b><em>ответов пока нет</em><?php endif; ?>
-      </div>
     </section>
 
     <section class="card">
@@ -490,7 +481,6 @@ function pageBlocks(array $s, string $csrf): void
       <h2 class="sub">Элементы</h2>
       <ul class="blocks blocks--plain">
         <li><div><b>Бегущая строка курсов ЦБ</b><small>Под шапкой сайта.</small></div><label class="sw"><input type="checkbox" name="marquee" value="1"<?= $s['marquee'] ? ' checked' : '' ?>><i></i></label></li>
-        <li><div><b>Вопрос «Понятно, где выгоднее обменять?»</b><small>Под списком банков, один раз на посетителя. Ответы видны в «Обзоре».</small></div><label class="sw"><input type="checkbox" name="feedback" value="1"<?= $s['feedback'] ? ' checked' : '' ?>><i></i></label></li>
       </ul>
       <div class="bar"><button class="btn" name="action" value="save_blocks">Сохранить</button><span class="muted">На сайте изменения видны в течение 5 минут.</span></div>
     </form>

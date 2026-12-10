@@ -911,3 +911,10 @@ span.gap { display: inline-block; width: .25em; }
 .fb button[data-fb="yes"]:hover { background: #0f43cc; color: #fff; }
 .fb.is-done { border-color: #bfe8d0; background: #f1fbf5; color: #127a45; font-weight: 600; }
 .fb.is-gone { opacity: 0; transform: translateY(-6px); pointer-events: none; }
+
+/* ---------- even spacing between sections (2026-12-10) ---------- */
+.block { padding-top: 40px; padding-bottom: 0; }
+.band { margin-top: 48px; }
+.band.ai .ai__in { padding-top: 40px; padding-bottom: 44px; }
+.foot { margin-top: 56px; }
+@media (max-width: 760px) { .block { padding-top: 32px; } .band { margin-top: 36px; } .foot { margin-top: 44px; } }

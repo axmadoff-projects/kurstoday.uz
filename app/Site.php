@@ -15,7 +15,6 @@ final class Site
         return [
             'telegram_url' => '',
             'marquee'      => true,
-            'feedback'     => true,
             'notice_on'    => false,
             'notice_uz'    => '',
             'notice_ru'    => '',

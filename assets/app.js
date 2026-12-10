@@ -24,7 +24,6 @@
   // What a click on an element means, most specific first.
   var RULES = [
     ['[data-track]', function (el) { return el.dataset.track; }],
-    ['[data-fb]', function (el) { return 'feedback:' + el.dataset.fb; }],
     ['#b-list .row[data-slug]', function (el) { return el.classList.contains('is-open') ? null : 'bank_open:' + el.dataset.slug; }],
     ['.js-mode [data-mode]', function (el) { return 'mode:' + el.dataset.mode; }],
     ['.js-ccy [data-ccy]', function (el) { return 'currency:' + el.dataset.ccy; }],
@@ -1039,23 +1038,6 @@
     el._v = 0; el.textContent = '0';
     countTo(el, to, function (v) { return to >= 100 ? fmt(Math.round(v), 0) : fmt(v, to % 1 ? 2 : 0); });
   });
-
-  // "Is it clear where to exchange?" asked once per browser; answers are counted in the admin panel.
-  var fb = $('fb');
-  if (fb) {
-    var answered = null;
-    try { answered = localStorage.getItem('kt_fb'); } catch (e) {}
-    if (!answered) fb.hidden = false;
-    fb.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-fb]'); if (!b) return;
-      try { localStorage.setItem('kt_fb', b.dataset.fb); } catch (e2) {}
-      fb.querySelector('.fb__btns').hidden = true;
-      fb.querySelector('.fb__q').hidden = true;
-      fb.querySelector('.fb__ok').hidden = false;
-      fb.classList.add('is-done');
-      setTimeout(function () { fb.classList.add('is-gone'); }, 4000);
-    });
-  }
 
   syncControls();
   render();
