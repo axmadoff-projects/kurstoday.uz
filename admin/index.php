@@ -146,7 +146,7 @@ if ($action === 'save_rates') {
     if ($changed) {
         logAction($store, "Курсы вручную ($ccy): изменено $changed");
     }
-    flash($errors ? 'Сохранено, кроме: ' . implode(' ', $errors) : 'Курсы сохранены. На сайте появятся в течение 5 минут.', $errors ? 'err' : 'ok');
+    flash($errors ? 'Сохранено, кроме: ' . implode(' ', $errors) : 'Курсы сохранены. Уже на сайте.', $errors ? 'err' : 'ok');
     go('rates', '&ccy=' . urlencode($ccy));
 }
 if ($action === 'save_blocks') {
@@ -615,7 +615,7 @@ function pageBlocks(array $s, string $csrf): void
       <ul class="blocks blocks--plain">
         <li><div><b>Бегущая строка курсов ЦБ</b><small>Под шапкой сайта.</small></div><label class="sw"><input type="checkbox" name="marquee" value="1"<?= $s['marquee'] ? ' checked' : '' ?>><i></i></label></li>
       </ul>
-      <div class="bar"><button class="btn" name="action" value="save_blocks">Сохранить</button><span class="muted">На сайте изменения видны в течение 5 минут.</span></div>
+      <div class="bar"><button class="btn" name="action" value="save_blocks">Сохранить</button><span class="muted">Изменения появляются на сайте сразу.</span></div>
     </form>
     <script>
     (function () {
@@ -645,7 +645,7 @@ function pageSettings(array $s, string $csrf): void
       <label class="row-sw"><span class="sw"><input type="checkbox" name="notice_on" value="1"<?= $s['notice_on'] ? ' checked' : '' ?>><i></i></span> Показывать полосу с объявлением под шапкой</label>
       <label>Текст на узбекском<input class="in" name="notice_uz" maxlength="220" value="<?= h($s['notice_uz']) ?>"></label>
       <label>Текст на русском<input class="in" name="notice_ru" maxlength="220" value="<?= h($s['notice_ru']) ?>"></label>
-      <div class="bar"><button class="btn" name="action" value="save_settings">Сохранить</button><span class="muted">На сайте изменения видны в течение 5 минут.</span></div>
+      <div class="bar"><button class="btn" name="action" value="save_settings">Сохранить</button><span class="muted">Изменения появляются на сайте сразу.</span></div>
     </form>
 <?php }
 

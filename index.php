@@ -17,7 +17,7 @@ $data = Site::applyOverrides($store->load() ?? [], $store->load('overrides'));
 $view = new View($lang, $i18n[$lang], $config, $data, $store->load('history') ?? [], $pageCcy);
 
 header('Content-Type: text/html; charset=utf-8');
-header('Cache-Control: public, max-age=300');
+header('Cache-Control: no-cache'); // always fresh: admin changes and new rates show at once
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: strict-origin-when-cross-origin');
 
