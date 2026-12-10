@@ -48,8 +48,8 @@ $initial = $view->banksBySell($first);
     <nav class="nav" aria-label="Menu">
       <a href="#banks"><?= $view->e($t['nav_banks']) ?></a>
       <a href="#map"><?= $view->e($t['map_title']) ?></a>
-      <a href="#spread"><?= $view->e($t['nav_ai']) ?></a>
       <a href="#cbu"><?= $view->e($t['nav_cbu']) ?></a>
+      <a href="#spread"><?= $view->e($t['nav_ai']) ?></a>
     </nav>
     <?php $tg = (string) ($config['settings']['telegram_url'] ?? ''); ?>
     <a class="tg" href="<?= $view->e($tg !== '' ? $tg : '#') ?>"<?= $tg !== '' ? ' target="_blank" rel="noopener"' : '' ?> data-track="telegram_header">
@@ -217,6 +217,48 @@ $initial = $view->banksBySell($first);
   <?php endif; ?>
 
   <?php if ($cbu): ?>
+  <section class="wrap block" id="cbu" aria-labelledby="cbu-h">
+    <div class="block__head">
+      <div>
+        <h2 id="cbu-h"><?= $view->e($t['cbu_title']) ?></h2>
+        <p class="block__sub"><?= $view->e($t['cbu_lead']) ?> <?= $view->e($view->dateLong($today)) ?>.</p>
+      </div>
+    </div>
+    <div class="cbu">
+      <div class="cbu__cards reveal" role="radiogroup">
+        <?php foreach ($view->config['cbu_cards'] as $i => $code): if (!isset($cbu[$code])) continue; $c = $cbu[$code]; ?>
+        <button type="button" class="ccard" role="radio" aria-checked="<?= $i === 0 ? 'true' : 'false' ?>" data-code="<?= $code ?>">
+          <span class="ccard__top"><?= $flag($code) ?> <?= $c['nominal'] > 1 ? $c['nominal'] . ' ' : '' ?><?= $code ?></span>
+          <span class="ccard__rate"><?= $view->num($c['rate'], 2) ?></span>
+          <span class="ccard__diff <?= $c['diff'] > 0 ? 'up' : ($c['diff'] < 0 ? 'down' : 'flat') ?>"><?= $c['diff'] > 0 ? '▲ +' : ($c['diff'] < 0 ? '▼ ' : '') ?><?= $view->num($c['diff'], 2) ?></span>
+          <svg class="spark" data-spark="<?= $code ?>" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"></svg>
+        </button>
+        <?php endforeach; ?>
+      </div>
+      <figure class="chart reveal">
+        <figcaption><span id="ch-title"><?= $view->e($t['chart_30']) ?> · USD</span> <b id="ch-val"></b></figcaption>
+        <svg id="chart" viewBox="0 0 600 220" preserveAspectRatio="none" role="img" aria-label="<?= $view->e($t['chart_30']) ?>"></svg>
+        <div class="chart__axis" id="ch-axis"></div>
+      </figure>
+    </div>
+
+    <details class="all">
+      <summary><?= $view->e($t['all_cbu']) ?> (<?= count($cbu) ?>)</summary>
+      <table class="tbl">
+        <thead><tr><th scope="col"><?= $view->e($t['currency']) ?></th><th scope="col" class="num"><?= $view->e($t['rate']) ?></th><th scope="col" class="num"><?= $view->e($t['change']) ?></th></tr></thead>
+        <tbody>
+        <?php foreach ($cbu as $c): ?>
+          <tr>
+            <th scope="row"><b><?= $view->e($c['code']) ?></b> <span class="muted"><?= $c['nominal'] > 1 ? $c['nominal'] . ' · ' : '' ?><?= $view->e($view->cbuName($c)) ?></span></th>
+            <td class="num"><?= $view->num($c['rate'], 2) ?></td>
+            <td class="num <?= $c['diff'] > 0 ? 'up' : ($c['diff'] < 0 ? 'down' : '') ?>"><?= $c['diff'] > 0 ? '+' : '' ?><?= $view->num($c['diff'], 2) ?></td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+    </details>
+  </section>
+
   <section class="band ai" id="spread" aria-labelledby="ai-h">
     <span class="ai__aurora" aria-hidden="true"></span>
     <div class="wrap ai__in">
@@ -285,48 +327,6 @@ $initial = $view->banksBySell($first);
       </div>
     </div>
   </section>
-
-  <section class="wrap block" id="cbu" aria-labelledby="cbu-h">
-    <div class="block__head">
-      <div>
-        <h2 id="cbu-h"><?= $view->e($t['cbu_title']) ?></h2>
-        <p class="block__sub"><?= $view->e($t['cbu_lead']) ?> <?= $view->e($view->dateLong($today)) ?>.</p>
-      </div>
-    </div>
-    <div class="cbu">
-      <div class="cbu__cards reveal" role="radiogroup">
-        <?php foreach ($view->config['cbu_cards'] as $i => $code): if (!isset($cbu[$code])) continue; $c = $cbu[$code]; ?>
-        <button type="button" class="ccard" role="radio" aria-checked="<?= $i === 0 ? 'true' : 'false' ?>" data-code="<?= $code ?>">
-          <span class="ccard__top"><?= $flag($code) ?> <?= $c['nominal'] > 1 ? $c['nominal'] . ' ' : '' ?><?= $code ?></span>
-          <span class="ccard__rate"><?= $view->num($c['rate'], 2) ?></span>
-          <span class="ccard__diff <?= $c['diff'] > 0 ? 'up' : ($c['diff'] < 0 ? 'down' : 'flat') ?>"><?= $c['diff'] > 0 ? '▲ +' : ($c['diff'] < 0 ? '▼ ' : '') ?><?= $view->num($c['diff'], 2) ?></span>
-          <svg class="spark" data-spark="<?= $code ?>" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"></svg>
-        </button>
-        <?php endforeach; ?>
-      </div>
-      <figure class="chart reveal">
-        <figcaption><span id="ch-title"><?= $view->e($t['chart_30']) ?> · USD</span> <b id="ch-val"></b></figcaption>
-        <svg id="chart" viewBox="0 0 600 220" preserveAspectRatio="none" role="img" aria-label="<?= $view->e($t['chart_30']) ?>"></svg>
-        <div class="chart__axis" id="ch-axis"></div>
-      </figure>
-    </div>
-
-    <details class="all">
-      <summary><?= $view->e($t['all_cbu']) ?> (<?= count($cbu) ?>)</summary>
-      <table class="tbl">
-        <thead><tr><th scope="col"><?= $view->e($t['currency']) ?></th><th scope="col" class="num"><?= $view->e($t['rate']) ?></th><th scope="col" class="num"><?= $view->e($t['change']) ?></th></tr></thead>
-        <tbody>
-        <?php foreach ($cbu as $c): ?>
-          <tr>
-            <th scope="row"><b><?= $view->e($c['code']) ?></b> <span class="muted"><?= $c['nominal'] > 1 ? $c['nominal'] . ' · ' : '' ?><?= $view->e($view->cbuName($c)) ?></span></th>
-            <td class="num"><?= $view->num($c['rate'], 2) ?></td>
-            <td class="num <?= $c['diff'] > 0 ? 'up' : ($c['diff'] < 0 ? 'down' : '') ?>"><?= $c['diff'] > 0 ? '+' : '' ?><?= $view->num($c['diff'], 2) ?></td>
-          </tr>
-        <?php endforeach; ?>
-        </tbody>
-      </table>
-    </details>
-  </section>
   <?php endif; ?>
 </main>
 
@@ -348,8 +348,8 @@ $initial = $view->banksBySell($first);
       <b><?= $view->e($t['foot_nav']) ?></b>
       <a href="#banks"><?= $view->e($t['nav_banks']) ?></a>
       <a href="#map"><?= $view->e($t['map_title']) ?></a>
-      <a href="#spread"><?= $view->e($t['nav_ai']) ?></a>
       <a href="#cbu"><?= $view->e($t['nav_cbu']) ?></a>
+      <a href="#spread"><?= $view->e($t['nav_ai']) ?></a>
       <a href="<?= $view->url($view->lang === 'ru' ? 'uz' : 'ru', $view->pageCcy) ?>"><?= $view->lang === 'ru' ? 'O‘zbekcha' : 'Русский' ?></a>
     </nav>
     <div class="foot__col foot__rates">
