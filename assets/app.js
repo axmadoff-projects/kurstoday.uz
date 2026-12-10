@@ -492,7 +492,7 @@
   function typeStory() {
     var ul = $('ai-story'); if (!ul) return;
     var run = AI.run = (AI.run || 0) + 1;
-    ul.innerHTML = AI.lines.map(function (l) { return '<li><i>' + l[0] + '</i><span></span></li>'; }).join('');
+    ul.innerHTML = AI.lines.map(function (l, i) { return '<li><i>' + (i < 9 ? '0' : '') + (i + 1) + '</i><span></span></li>'; }).join('');
     var spans = ul.querySelectorAll('li span'), lis = ul.querySelectorAll('li');
     if (REDUCED) { spans.forEach(function (sp, i) { sp.textContent = AI.lines[i][1]; lis[i].classList.add('in'); }); return; }
     var li = 0, ch = 0;
@@ -528,7 +528,7 @@
     setTimeout(moveInk, 50);
     var aiSec = $('spread');
     var go = function () {
-      AI.live = true; moveInk(); typeStory(); drawGauge();
+      AI.live = true; $('spread').classList.add('is-live'); moveInk(); typeStory(); drawGauge();
       document.querySelectorAll('.ai .bars, .ai .tr').forEach(function (el) { el.classList.add('go'); });
     };
     if ('IntersectionObserver' in window && !REDUCED) {

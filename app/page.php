@@ -222,11 +222,11 @@ $initial = $view->banksBySell($first);
     <div class="wrap ai__in">
       <div class="block__head">
         <div>
-          <p class="ai__badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l1.8 5.4L19 9l-5.2 1.6L12 16l-1.8-5.4L5 9l5.2-1.6zM19 14l.9 2.6L22 17.5l-2.1.9L19 21l-.9-2.6L16 17.5l2.1-.9z"/></svg><?= $view->e($t['ai_badge']) ?></p>
+          <p class="ai__badge"><span class="dot"></span><?= $view->e($t['ai_badge']) ?></p>
           <h2 id="ai-h"><?= $view->e($t['ai_title']) ?></h2>
           <p class="block__sub"><?= $view->e($t['ai_lead']) ?></p>
         </div>
-        <div class="seg seg--sm seg--dark js-mode" role="radiogroup">
+        <div class="seg seg--sm js-mode" role="radiogroup">
           <span class="seg__thumb" aria-hidden="true"></span>
           <button type="button" role="radio" aria-checked="true" data-mode="buy"><?= $view->e($t['want_buy']) ?></button>
           <button type="button" role="radio" aria-checked="false" data-mode="sell"><?= $view->e($t['want_sell']) ?></button>
@@ -245,10 +245,10 @@ $initial = $view->banksBySell($first);
           <div class="ai__card ai__gauge">
             <p class="ai__cap"><?= $view->e($t['ai_gauge']) ?></p>
             <svg viewBox="0 0 200 120" aria-hidden="true">
-              <defs><linearGradient id="ai-g" x1="0" x2="1"><stop offset="0" stop-color="#3ddc84"/><stop offset=".5" stop-color="#ffd27a"/><stop offset="1" stop-color="#ff8a80"/></linearGradient></defs>
-              <path d="M20 105A80 80 0 0 1 180 105" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="14" stroke-linecap="round"/>
-              <path id="ai-arc" d="M20 105A80 80 0 0 1 180 105" fill="none" stroke="url(#ai-g)" stroke-width="14" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>
-              <g id="ai-needle" style="transform: rotate(-90deg)"><line x1="100" y1="105" x2="100" y2="38" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle cx="100" cy="105" r="8" fill="#fff"/></g>
+              <defs><linearGradient id="ai-g" x1="0" x2="1"><stop offset="0" stop-color="#9db7ff"/><stop offset="1" stop-color="#1652f0"/></linearGradient></defs>
+              <path d="M20 105A80 80 0 0 1 180 105" fill="none" stroke="#edf1f8" stroke-width="12" stroke-linecap="round"/>
+              <path id="ai-arc" d="M20 105A80 80 0 0 1 180 105" fill="none" stroke="url(#ai-g)" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>
+              <g id="ai-needle" style="transform: rotate(-90deg)"><line x1="100" y1="105" x2="100" y2="40" stroke="#0e1a33" stroke-width="3" stroke-linecap="round"/><circle cx="100" cy="105" r="7" fill="#0e1a33"/><circle cx="100" cy="105" r="3" fill="#fff"/></g>
             </svg>
             <p class="ai__gv"><b id="ai-gv">—</b><span id="ai-gt"></span></p>
             <p class="ai__gs"><span id="ai-gmin"></span><span id="ai-gmax"></span></p>
