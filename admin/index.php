@@ -226,7 +226,7 @@ $csrf = $auth->csrf();
 
 ob_start();
 match ($page) {
-    'dash'     => pageDash(new Stats($storage . '/stats'), $names),
+    'dash'     => pageDash(new Stats($storage . '/stats'), $names, $raw, new Support($store, $storage)),
     'visits'   => pageVisits(new Stats($storage . '/stats'), $names, is_file($storage . '/geo/v4.bin')),
     'rates'    => pageRates($raw, $ov, $names, $csrf),
     'blocks'   => pageBlocks($settings, $csrf),
@@ -355,7 +355,7 @@ function bars(array $rows, string $empty = 'Пока нет данных'): stri
     return $out . '</ol>';
 }
 
-function pageDash(Stats $stats, array $names): void
+function pageDash(Stats $stats, array $names, array $raw, Support $sup): void
 {
     $r = in_array((int) ($_GET['r'] ?? 7), [1, 7, 30, 90], true) ? (int) ($_GET['r'] ?? 7) : 7;
     $all = $stats->range($r * 2);
@@ -363,7 +363,6 @@ function pageDash(Stats $stats, array $names): void
     $prev = array_slice($all, 0, $r, true);
     $sum = fn(array $ds, string $k) => array_sum(array_map(fn($d) => $d[$k] ?? 0, $ds));
     $ev = Stats::sum($days, 'ev');
-    $evPrev = Stats::sum($prev, 'ev');
     $pick = function (array $ev, string $prefix) {
         $o = [];
         foreach ($ev as $k => $v) {
@@ -371,52 +370,284 @@ function pageDash(Stats $stats, array $names): void
                 $o[substr($k, strlen($prefix) + 1)] = $v;
             }
         }
+        arsort($o);
         return $o;
     };
-    $clicks = array_sum($ev);
     $pv = $sum($days, 'pv');
     $uv = $sum($days, 'uv');
-    $banksOpened = [];
-    foreach ($pick($ev, 'bank_open') as $slug => $v) {
-        $banksOpened[$names[$slug] ?? $slug] = $v;
-    }
-    $labelled = [];
-    foreach (array_slice($ev, 0, 14, true) as $k => $v) {
-        $labelled[evLabel($k, $names)] = $v;
-    }
+
+    // Sessions from the detailed log (kept 30 days): time on site, bounces, returning visitors, sources, entry pages.
+    $sessStats = function (array $dayKeys) use ($stats): array {
+        $o = ['n' => 0, 'time' => 0, 'timed' => 0, 'bounce' => 0, 'ret' => 0, 'pages' => 0, 'src' => [], 'grp' => [], 'entry' => [], 'entryBounce' => [], 'br' => [], 'live' => 0];
+        $now = time();
+        foreach ($dayKeys as $day) {
+            foreach ($stats->sessions($day) as $s) {
+                $pvs = count(array_filter($s['steps'], fn($x) => isset($x['pv'])));
+                if (!$pvs) {
+                    continue;
+                }
+                $evs = count($s['steps']) - $pvs;
+                $o['n']++;
+                $o['pages'] += $pvs;
+                $len = $s['end'] - $s['start'];
+                if ($len > 0) { $o['time'] += min($len, 1800); $o['timed']++; }
+                $bounced = $pvs === 1 && $evs === 0;
+                $o['bounce'] += $bounced ? 1 : 0;
+                $o['ret'] += $s['n'] > 1 ? 1 : 0;
+                $src = sourceOf($s);
+                $o['src'][$src] = ($o['src'][$src] ?? 0) + 1;
+                $g = sourceGroup($src);
+                $o['grp'][$g] = ($o['grp'][$g] ?? 0) + 1;
+                $e = $s['steps'][0]['pv'] ?? '/';
+                $o['entry'][$e] = ($o['entry'][$e] ?? 0) + 1;
+                $o['entryBounce'][$e] = ($o['entryBounce'][$e] ?? 0) + ($bounced ? 1 : 0);
+                $b = trim(explode('·', $s['ua'] ?: 'Браузер')[0]);
+                $b = preg_replace('~\s+\d+$~', '', $b);
+                $o['br'][$b] = ($o['br'][$b] ?? 0) + 1;
+                if ($s['end'] >= $now - 300) { $o['live']++; }
+            }
+        }
+        foreach (['src', 'grp', 'entry', 'br'] as $k) { arsort($o[$k]); }
+        return $o;
+    };
+    $logDays = min($r, Stats::LOG_DAYS);
+    $S = $sessStats(array_slice(array_keys($days), -$logDays));
+    $P = $r * 2 <= Stats::LOG_DAYS ? $sessStats(array_keys($prev)) : null;
+    $live = $r === 1 ? $S['live'] : $sessStats([date('Y-m-d')])['live'];
+    $avg = fn($o) => $o && $o['timed'] ? $o['time'] / $o['timed'] : 0;
+    $pct = fn($o, $k) => $o && $o['n'] ? $o[$k] / $o['n'] * 100 : 0;
+
+    $lg = Stats::sum($days, 'lang'); $dv = Stats::sum($days, 'dev');
+    $mode = $pick($ev, 'mode');
+    $ccy = $pick($ev, 'currency');
+    $banks = [];
+    foreach (array_slice($pick($ev, 'bank_open'), 0, 8, true) as $slug => $v) { $banks[$names[$slug] ?? $slug] = $v; }
+    $actions = ['Маршрут в Яндекс Картах' => $ev['route'] ?? 0, 'Telegram в шапке' => $ev['telegram_header'] ?? 0, 'Скопировали ссылку' => $ev['share_link'] ?? 0,
+        'Показать все банки' => $ev['show_all_banks'] ?? 0, 'Карта «рядом со мной»' => $ev['map_locate'] ?? 0];
+    arsort($actions);
+    $actions = array_filter($actions);
+    $hoursAll = [];
+    foreach ($days as $d) { foreach ($d['hours'] ?? [] as $h => $v) { $hoursAll[(int) $h] = ($hoursAll[(int) $h] ?? 0) + $v; } }
+    $peak = $hoursAll ? array_search(max($hoursAll), $hoursAll, true) : null;
+    $bestDay = null;
+    foreach ($days as $day => $d) { if (($d['uv'] ?? 0) > 0 && (!$bestDay || $d['uv'] > $days[$bestDay]['uv'])) { $bestDay = $day; } }
+
+    // Site health strip.
+    $age = isset($raw['checked']) ? time() - strtotime($raw['checked']) : null;
+    $sites = $raw['sites'] ?? [];
+    $sitesOk = count(array_filter($sites, fn($s) => $s['ok'] ?? false));
+    $waiting = 0;
+    foreach ($sup->recent(50) as $c) { $last = end($c['msgs']); if ($last && $last['f'] === 'u' && !$c['closed']) { $waiting++; } }
+    $usd = $raw['cbu']['USD']['rate'] ?? null;
+    $periodName = [1 => 'сегодня', 7 => 'за 7 дней', 30 => 'за 30 дней', 90 => 'за 90 дней'][$r];
+    $prevName = [1 => 'чем вчера', 7 => 'чем неделей раньше', 30 => 'чем месяцем раньше', 90 => 'чем 90 днями раньше'][$r];
     ?>
     <header class="head">
-      <div><h1>Обзор</h1><p class="muted">Посещения и действия посетителей. Без cookies и IP: посетитель считается один раз за день.</p></div>
-      <nav class="seg"><?php foreach ([1 => 'Сегодня', 7 => '7 дней', 30 => '30 дней', 90 => '90 дней'] as $k => $l): ?><a href="?p=dash&r=<?= $k ?>"<?= $k === $r ? ' aria-current="page"' : '' ?>><?= $l ?></a><?php endforeach; ?></nav>
+      <div><h1>Обзор</h1><p class="muted">Кто приходит, откуда и что ищет. Изменения в % — по сравнению с предыдущим периодом.</p></div>
+      <div class="head__r">
+        <span class="live"><i></i><?= n($live) ?> на сайте сейчас</span>
+        <nav class="seg"><?php foreach ([1 => 'Сегодня', 7 => '7 дней', 30 => '30 дней', 90 => '90 дней'] as $k => $l): ?><a href="?p=dash&r=<?= $k ?>"<?= $k === $r ? ' aria-current="page"' : '' ?>><?= $l ?></a><?php endforeach; ?></nav>
+      </div>
     </header>
 
-    <section class="kpis">
-      <div class="kpi"><span>Просмотры</span><b><?= n($pv) ?></b><?= delta($pv, $sum($prev, 'pv')) ?></div>
-      <div class="kpi"><span>Посетители</span><b><?= n($uv) ?></b><?= delta($uv, $sum($prev, 'uv')) ?></div>
-      <div class="kpi"><span>Действия (клики)</span><b><?= n($clicks) ?></b><?= delta($clicks, array_sum($evPrev)) ?></div>
-      <div class="kpi"><span>Действий на посетителя</span><b><?= $uv ? n($clicks / $uv, 1) : '—' ?></b></div>
+    <section class="health">
+      <a href="?p=system" class="hl <?= $age !== null && $age > 3600 ? 'hl--bad' : 'hl--ok' ?>"><i></i><span>Курсы обновлены</span><b><?= h(at($raw['checked'] ?? null, 'H:i')) ?></b></a>
+      <a href="?p=system" class="hl <?= $sites && $sitesOk < count($sites) * .6 ? 'hl--warn' : 'hl--ok' ?>"><i></i><span>Сайты банков</span><b><?= $sitesOk ?>/<?= count($sites) ?></b></a>
+      <?php if ($usd): ?><a href="/ru/usd/" target="_blank" class="hl"><i></i><span>USD по ЦБ</span><b><?= n((float) $usd, 2) ?></b></a><?php endif; ?>
+      <a href="?p=support" class="hl <?= $waiting ? 'hl--bad' : ($sup->enabled() ? 'hl--ok' : '') ?>"><i></i><span>Чат</span><b><?= $sup->enabled() ? ($waiting ? $waiting . ' ждут ответа' : 'без очереди') : 'не подключён' ?></b></a>
+    </section>
+
+    <section class="kpis kpis--5">
+      <div class="kpi"><span>Посетители</span><b><?= n($uv) ?></b><?= delta($uv, $sum($prev, 'uv')) ?><?= spark($days, 'uv') ?></div>
+      <div class="kpi"><span>Просмотры</span><b><?= n($pv) ?></b><?= delta($pv, $sum($prev, 'pv')) ?><?= spark($days, 'pv') ?></div>
+      <div class="kpi"><span>Время на сайте</span><b><?= $S['timed'] ? h(durShort((int) $avg($S))) : '—' ?></b><?= $P ? delta($avg($S), $avg($P)) : '' ?><em>в среднем за визит</em></div>
+      <div class="kpi"><span>Отказы</span><b><?= $S['n'] ? n($pct($S, 'bounce')) . '<small>%</small>' : '—' ?></b><?= $P && $P['n'] ? deltaPts($pct($S, 'bounce'), $pct($P, 'bounce'), true) : '' ?><em>ушли сразу, ничего не нажав</em></div>
+      <div class="kpi"><span>Возвращаются</span><b><?= $S['n'] ? n($pct($S, 'ret')) . '<small>%</small>' : '—' ?></b><?= $P && $P['n'] ? deltaPts($pct($S, 'ret'), $pct($P, 'ret')) : '' ?><em>визитов от постоянных</em></div>
     </section>
 
     <section class="card">
-      <div class="card__h"><h2><?= $r === 1 ? 'Сегодня по часам' : 'Просмотры и посетители по дням' ?></h2>
-        <span class="legend"><i class="lg lg--a"></i>просмотры<?= $r > 1 ? ' <i class="lg lg--b"></i>посетители' : '' ?></span></div>
-      <?= $r === 1 ? hoursChart(end($days) ?: []) : dayChart($days) ?>
+      <div class="card__h"><h2><?= $r === 1 ? 'Сегодня по часам' : 'Посетители и просмотры' ?></h2>
+        <span class="legend"><i class="lg lg--b"></i>посетители <i class="lg lg--a"></i>просмотры</span></div>
+      <?= $r === 1 ? hoursChart(end($days) ?: []) : areaChart($days) ?>
+      <p class="facts">
+        <?php if ($peak !== null): ?><span>Час пик: <b><?= $peak ?>:00–<?= $peak + 1 ?>:00</b></span><?php endif; ?>
+        <?php if ($bestDay && $r > 1): ?><span>Лучший день: <b><?= h(date('d.m', strtotime($bestDay))) ?></b> · <?= n($days[$bestDay]['uv']) ?> посет.</span><?php endif; ?>
+        <?php if ($S['n']): ?><span>Страниц за визит: <b><?= n($S['pages'] / $S['n'], 1) ?></b></span><?php endif; ?>
+        <?php if ($r === 90): ?><span class="muted">Время, отказы и источники — за последние 30 дней</span><?php endif; ?>
+      </p>
     </section>
 
-    <div class="grid">
-      <section class="card"><div class="card__h"><h2>Что нажимают</h2></div><?= bars($labelled) ?></section>
-      <section class="card"><div class="card__h"><h2>Какие банки открывают</h2></div><?= bars(array_slice($banksOpened, 0, 12, true)) ?></section>
-      <section class="card"><div class="card__h"><h2>Валюты</h2></div><?= bars($pick($ev, 'currency')) ?>
-        <?php $m = $pick($ev, 'mode'); if ($m): ?><p class="split">Купить <b><?= n($m['buy'] ?? 0) ?></b> · Продать <b><?= n($m['sell'] ?? 0) ?></b></p><?php endif; ?></section>
-      <section class="card"><div class="card__h"><h2>Страницы</h2></div><?= bars(Stats::sum($days, 'pages', 10)) ?></section>
-      <section class="card"><div class="card__h"><h2>Откуда приходят</h2><a class="more-l" href="?p=visits">подробно →</a></div><?= bars(Stats::sum($days, 'ref', 10), 'Прямые заходы и поиск без источника') ?></section>
-      <section class="card"><div class="card__h"><h2>Страны</h2><a class="more-l" href="?p=visits">подробно →</a></div>
-        <?php $cs = []; foreach (Stats::sum($days, 'cc', 10) as $c => $v) { $cs[countryName($c)] = $v; } ?><?= bars($cs, 'Страны появятся после первого обновления базы IP') ?></section>
-      <section class="card"><div class="card__h"><h2>Язык и устройства</h2></div>
-        <?php $lg = Stats::sum($days, 'lang'); $dv = Stats::sum($days, 'dev'); ?>
-        <?= bars(['Узбекский' => $lg['uz'] ?? 0, 'Русский' => $lg['ru'] ?? 0, 'Телефон' => $dv['mobile'] ?? 0, 'Компьютер' => $dv['desktop'] ?? 0]) ?></section>
+    <div class="grid grid--2">
+      <section class="card"><div class="card__h"><h2>Откуда приходят</h2><a class="more-l" href="?p=visits">все визиты →</a></div>
+        <?php if ($S['grp']): ?>
+        <div class="srcs"><?= donut($S['grp'], ['Поиск' => '#1652f0', 'Прямые заходы' => '#0e1a33', 'Соцсети и мессенджеры' => '#12a150', 'Другие сайты' => '#f5a524', 'Внутренние' => '#b8ccff']) ?>
+          <?= bars(array_slice($S['src'], 0, 7, true)) ?></div>
+        <?php else: ?><p class="empty">Пока нет визитов <?= h($periodName) ?></p><?php endif; ?>
+      </section>
+      <section class="card"><div class="card__h"><h2>Аудитория</h2></div>
+        <?= splitBar('Устройство', ['Телефон' => $dv['mobile'] ?? 0, 'Компьютер' => $dv['desktop'] ?? 0]) ?>
+        <?= splitBar('Язык сайта', ['O‘zbekcha' => $lg['uz'] ?? 0, 'Русский' => $lg['ru'] ?? 0]) ?>
+        <?= splitBar('Визиты', ['Новые' => $S['n'] - $S['ret'], 'Постоянные' => $S['ret']]) ?>
+        <?php if ($S['br']): ?><p class="chips"><?php foreach (array_slice($S['br'], 0, 5, true) as $b => $v): ?><span><?= h($b) ?> <b><?= n($v / max(1, $S['n']) * 100) ?>%</b></span><?php endforeach; ?></p><?php endif; ?>
+        <?php $cs = Stats::sum($days, 'cc', 5); unset($cs['??']); if ($cs): ?><p class="chips"><?php foreach ($cs as $c => $v): ?><span><?= h(countryName((string) $c)) ?> <b><?= n($v / max(1, $pv) * 100) ?>%</b></span><?php endforeach; ?></p><?php endif; ?>
+      </section>
     </div>
-    <?php
+
+    <div class="grid grid--2">
+      <section class="card card--flush"><div class="card__h"><h2>Страницы входа</h2><span class="muted sm">с какой страницы начинают и уходят ли сразу</span></div>
+        <?php if ($S['entry']): ?><div class="tbl-wrap"><table class="tbl tbl--sm"><thead><tr><th>Страница</th><th class="num">Визиты</th><th class="num">Отказы</th></tr></thead><tbody>
+        <?php foreach (array_slice($S['entry'], 0, 8, true) as $p => $v): $b = $S['entryBounce'][$p] / $v * 100; ?>
+          <tr><td><a href="<?= h((string) $p) ?>" target="_blank"><?= h(pageName((string) $p, $names)) ?></a></td><td class="num"><?= n($v) ?></td><td class="num"><span class="pill <?= $b >= 70 ? 'pill--bad' : ($b <= 40 ? 'pill--ok' : '') ?>"><?= n($b) ?>%</span></td></tr>
+        <?php endforeach; ?></tbody></table></div>
+        <?php else: ?><p class="empty pad">Пока нет данных</p><?php endif; ?>
+      </section>
+      <section class="card"><div class="card__h"><h2>Что ищут на сайте</h2></div>
+        <?php if ($mode): $mb = $mode['buy'] ?? 0; $ms = $mode['sell'] ?? 0; ?><?= splitBar('Хотят', ['Купить валюту' => $mb, 'Продать валюту' => $ms]) ?><?php endif; ?>
+        <?php if ($ccy): ?><h3 class="h3">Валюты</h3><?= bars(array_slice($ccy, 0, 5, true)) ?><?php endif; ?>
+        <?php if ($banks): ?><h3 class="h3">Банки, которые открывают</h3><?= bars($banks) ?><?php endif; ?>
+        <?php if ($actions): ?><h3 class="h3">Полезные действия</h3><?= bars($actions) ?><?php endif; ?>
+        <?php if (!$mode && !$ccy && !$banks && !$actions): ?><p class="empty">Пока нет действий <?= h($periodName) ?></p><?php endif; ?>
+      </section>
+    </div>
+
+    <?php if ($r >= 7): ?>
+    <section class="card"><div class="card__h"><h2>Когда заходят</h2><span class="muted sm">просмотры по дням недели и часам, <?= h($periodName) ?></span></div><?= heatmap($days) ?></section>
+    <?php endif;
+}
+
+/** Search / direct / social / other sites, from sourceOf(). */
+function sourceGroup(string $src): string
+{
+    return match (true) {
+        str_contains($src, '(поиск)') => 'Поиск',
+        $src === 'Прямой заход' => 'Прямые заходы',
+        $src === 'Внутренний переход' => 'Внутренние',
+        in_array($src, ['Telegram', 'Instagram', 'Facebook'], true) || str_starts_with($src, 'Метка:') => 'Соцсети и мессенджеры',
+        default => 'Другие сайты',
+    };
+}
+
+function pageName(string $p, array $names = []): string
+{
+    $ru = str_starts_with($p, '/ru/');
+    $q = $ru ? substr($p, 3) : $p;
+    $base = match (true) {
+        $q === '/' => 'Главная',
+        (bool) preg_match('~^/(usd|eur|rub|gbp|kzt)/$~', $q, $m) => 'Курс ' . strtoupper($m[1]),
+        $q === '/bank/' => 'Все банки',
+        (bool) preg_match('~^/bank/([a-z0-9-]+)/$~', $q, $m) => 'Банк: ' . ($names[$m[1]] ?? $m[1]),
+        $q === '/konverter/' => 'Конвертер',
+        (bool) preg_match('~^/konverter/(\d+)-(\w+)/$~', $q, $m) => 'Конвертер ' . $m[1] . ' ' . strtoupper($m[2]),
+        $q === '/about/' => 'О сайте',
+        $q === '/privacy/' => 'Конфиденциальность',
+        default => $p,
+    };
+    return $base . ($ru ? ' · RU' : '');
+}
+
+function durShort(int $s): string { return $s < 60 ? $s . ' с' : intdiv($s, 60) . ' мин ' . str_pad((string) ($s % 60), 2, '0', STR_PAD_LEFT) . ' с'; }
+
+/** Change in percentage points; $lowerIsBetter flips the colour. */
+function deltaPts(float $now, float $prev, bool $lowerIsBetter = false): string
+{
+    $d = $now - $prev;
+    if (abs($d) < 0.5) { return '<span class="d">без изменений</span>'; }
+    $good = $lowerIsBetter ? $d < 0 : $d > 0;
+    return '<span class="d ' . ($good ? 'd--up' : 'd--down') . '">' . ($d > 0 ? '+' : '−') . n(abs($d)) . ' п.п.</span>';
+}
+
+function spark(array $days, string $k): string
+{
+    $v = array_values(array_map(fn($d) => (float) ($d[$k] ?? 0), $days));
+    if (count($v) < 2) { return ''; }
+    $max = max(1, ...$v); $n = count($v) - 1; $pts = [];
+    foreach ($v as $i => $x) { $pts[] = round($i / $n * 100, 1) . ',' . round(28 - $x / $max * 26, 1); }
+    return '<svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="' . implode(' ', $pts) . '"/></svg>';
+}
+
+function areaChart(array $days): string
+{
+    $w = 900; $hgt = 220; $pad = 34;
+    $pv = array_values(array_map(fn($d) => (int) ($d['pv'] ?? 0), $days));
+    $uv = array_values(array_map(fn($d) => (int) ($d['uv'] ?? 0), $days));
+    $keys = array_keys($days);
+    $n = count($pv); $max = max(1, ...$pv);
+    $x = fn($i) => round($pad + ($n > 1 ? $i / ($n - 1) : .5) * ($w - $pad - 8), 1);
+    $y = fn($v) => round($hgt - $v / $max * ($hgt - 14), 1);
+    $line = fn($a) => implode(' ', array_map(fn($i) => $x($i) . ',' . $y($a[$i]), array_keys($a)));
+    $svg = '<svg class="chart chart--area" viewBox="0 0 ' . $w . ' ' . ($hgt + 24) . '" preserveAspectRatio="none" role="img"><defs>'
+        . '<linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1652f0" stop-opacity=".28"/><stop offset="1" stop-color="#1652f0" stop-opacity="0"/></linearGradient></defs>';
+    for ($g = 0; $g <= 4; $g++) {
+        $yy = $hgt - $g * ($hgt - 14) / 4;
+        $svg .= '<line x1="' . $pad . '" x2="' . $w . '" y1="' . $yy . '" y2="' . $yy . '" class="grid"/><text x="0" y="' . ($yy + 4) . '" class="ax">' . n($max * $g / 4) . '</text>';
+    }
+    $svg .= '<polygon class="ar" points="' . $x(0) . ',' . $hgt . ' ' . $line($uv) . ' ' . $x($n - 1) . ',' . $hgt . '" fill="url(#ga)"/>'
+        . '<polyline class="ln ln--pv" points="' . $line($pv) . '"/><polyline class="ln ln--uv" points="' . $line($uv) . '"/>';
+    foreach ($keys as $i => $day) {
+        $tip = date('d.m', strtotime($day)) . ': ' . $uv[$i] . ' посет., ' . $pv[$i] . ' просм.';
+        $bw = ($w - $pad) / max(1, $n);
+        $svg .= '<g class="hv"><title>' . h($tip) . '</title><rect x="' . round($x($i) - $bw / 2, 1) . '" y="0" width="' . round($bw, 1) . '" height="' . $hgt . '"/><circle cx="' . $x($i) . '" cy="' . $y($uv[$i]) . '" r="4"/></g>';
+        if ($n <= 10 || $i % (int) ceil($n / 10) === 0 || $i === $n - 1) {
+            $svg .= '<text class="ax" text-anchor="' . ($i === $n - 1 ? 'end' : ($i === 0 ? 'start' : 'middle')) . '" x="' . $x($i) . '" y="' . ($hgt + 18) . '">' . date('d.m', strtotime($day)) . '</text>';
+        }
+    }
+    return $svg . '</svg>';
+}
+
+/** @param array<string,int> $parts  @param array<string,string> $colors */
+function donut(array $parts, array $colors): string
+{
+    $total = array_sum($parts) ?: 1;
+    $r = 42; $c = 2 * M_PI * $r; $off = 0; $svg = '';
+    $leg = '';
+    foreach ($parts as $k => $v) {
+        $len = $v / $total * $c;
+        $col = $colors[$k] ?? '#cbd5e1';
+        $svg .= '<circle r="' . $r . '" cx="55" cy="55" fill="none" stroke="' . $col . '" stroke-width="16" stroke-dasharray="' . round($len, 2) . ' ' . round($c - $len, 2) . '" stroke-dashoffset="' . round(-$off, 2) . '"/>';
+        $off += $len;
+        $leg .= '<li><i style="background:' . $col . '"></i>' . h($k) . '<b>' . n($v / $total * 100) . '%</b></li>';
+    }
+    $top = array_key_first($parts);
+    return '<div class="donut"><svg viewBox="0 0 110 110" aria-hidden="true"><g transform="rotate(-90 55 55)">' . $svg . '</g>'
+        . '<text x="55" y="52" text-anchor="middle" class="dn-v">' . n(array_sum($parts)) . '</text><text x="55" y="68" text-anchor="middle" class="dn-l">визитов</text></svg><ul>' . $leg . '</ul></div>';
+}
+
+function splitBar(string $title, array $parts): string
+{
+    $total = array_sum($parts);
+    if (!$total) { return ''; }
+    $cols = ['#1652f0', '#12a150'];
+    $out = '<div class="sb"><div class="sb__t"><span>' . h($title) . '</span></div><div class="sb__bar">';
+    $i = 0; $lab = '';
+    foreach ($parts as $k => $v) {
+        $p = $v / $total * 100;
+        $out .= '<i style="width:' . round($p, 2) . '%;background:' . $cols[$i % 2] . '"></i>';
+        $lab .= '<span><em style="background:' . $cols[$i % 2] . '"></em>' . h($k) . ' <b>' . n($p) . '%</b> <small>' . n($v) . '</small></span>';
+        $i++;
+    }
+    return $out . '</div><div class="sb__l">' . $lab . '</div></div>';
+}
+
+/** Views by weekday x hour, summed over the period. */
+function heatmap(array $days): string
+{
+    $g = array_fill(1, 7, array_fill(0, 24, 0));
+    foreach ($days as $day => $d) {
+        $wd = (int) date('N', strtotime($day));
+        foreach ($d['hours'] ?? [] as $hr => $v) { $g[$wd][(int) $hr] += $v; }
+    }
+    $max = max(1, ...array_map(fn($row) => max($row), $g));
+    $wn = [1 => 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+    $out = '<div class="heat"><span></span>';
+    for ($hr = 0; $hr < 24; $hr++) { $out .= '<span class="heat__h">' . ($hr % 3 === 0 ? $hr : '') . '</span>'; }
+    foreach ($g as $wd => $row) {
+        $out .= '<span class="heat__d">' . $wn[$wd] . '</span>';
+        foreach ($row as $hr => $v) {
+            $a = $v ? .12 + .88 * $v / $max : 0;
+            $out .= '<i title="' . $wn[$wd] . ' ' . $hr . ':00 — ' . $v . ' просм." style="--a:' . round($a, 2) . '"></i>';
+        }
+    }
+    return $out . '</div>';
 }
 
 function countryName(string $cc): string
@@ -722,7 +953,7 @@ function pageSupport(Support $sup, string $csrf): void
           <td><?= count($c['msgs']) ?></td>
           <td><?= !empty($c['err']) ? '<span class="tag tag--bad" title="' . h($c['err']) . '">ошибка отправки</span>' : ($c['closed'] ? 'закрыто' : ($last['f'] === 'u' ? '<span class="tag tag--bad">ждёт ответа</span>' : '<span class="tag tag--site">отвечено</span>')) ?></td></tr>
       <?php endforeach; ?></tbody></table></div>
-      <?php else: ?><p class="empty">Обращений пока нет</p><?php endif; ?>
+      <?php else: ?><p class="empty pad">Обращений пока нет</p><?php endif; ?>
     </section>
 <?php }
 
@@ -932,6 +1163,57 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--blue); }
 .pager { display: flex; gap: 4px; flex-wrap: wrap; padding: 14px 20px; }
 .pager a { min-width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; border: 1px solid var(--line); text-decoration: none; font-weight: 700; }
 .pager a[aria-current] { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+/* dashboard v2 */
+.head__r { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.live { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-weight: 700; font-size: 13px; }
+.live i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 0 rgba(18,161,80,.5); animation: livep 2s infinite; }
+@keyframes livep { 70% { box-shadow: 0 0 0 8px rgba(18,161,80,0); } 100% { box-shadow: 0 0 0 0 rgba(18,161,80,0); } }
+.health { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.hl { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 12px; background: #fff; border: 1px solid var(--line); text-decoration: none; font-size: 13px; transition: border-color .15s; }
+.hl:hover { border-color: #c9d6f2; }
+.hl i { width: 8px; height: 8px; border-radius: 50%; background: #b8c3d8; flex: none; }
+.hl span { color: var(--muted); font-weight: 600; }
+.hl b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.hl--ok i { background: var(--green); } .hl--warn i { background: #f5a524; } .hl--bad i { background: var(--red); } .hl--bad b { color: var(--red); }
+.kpis--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.kpis--5 .kpi { padding-bottom: 14px; }
+.spark { width: 100%; height: 30px; margin-top: 8px; }
+.spark polyline { fill: none; stroke: var(--blue); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.chart--area .ln { fill: none; stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.chart--area .ln--uv { stroke: var(--blue); } .chart--area .ln--pv { stroke: #b8ccff; stroke-dasharray: 5 4; }
+.chart--area .hv rect { fill: transparent; } .chart--area .hv circle { fill: #fff; stroke: var(--blue); stroke-width: 2; opacity: 0; vector-effect: non-scaling-stroke; }
+.chart--area .hv:hover circle { opacity: 1; } .chart--area .hv:hover rect { fill: rgba(22,82,240,.05); }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+.facts b { color: var(--ink); }
+.grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.srcs { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 22px; align-items: start; }
+.donut svg { width: 150px; height: 150px; display: block; margin: 0 auto 10px; }
+.donut circle { transition: stroke-width .2s; }
+.dn-v { font-size: 20px; font-weight: 800; fill: var(--ink); } .dn-l { font-size: 9px; fill: var(--muted); font-weight: 700; }
+.donut ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; }
+.donut li { display: flex; align-items: center; gap: 7px; } .donut li i { width: 9px; height: 9px; border-radius: 3px; flex: none; } .donut li b { margin-left: auto; }
+.sb { margin-bottom: 16px; }
+.sb__t { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
+.sb__bar { display: flex; height: 10px; border-radius: 6px; overflow: hidden; background: #edf1f8; gap: 2px; }
+.sb__bar i { display: block; height: 100%; animation: in .6s both; }
+.sb__l { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; font-size: 13px; }
+.sb__l span { display: inline-flex; align-items: center; gap: 6px; } .sb__l em { width: 8px; height: 8px; border-radius: 2px; }
+.sb__l small { color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.chips span { padding: 5px 10px; border-radius: 999px; background: #f3f6fc; font-size: 12.5px; }
+.h3 { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 18px 0 8px; }
+.sm { font-size: 12.5px; }
+.pad { padding: 0 20px 18px; }
+.pill { display: inline-block; min-width: 46px; text-align: center; padding: 2px 8px; border-radius: 999px; background: #f3f6fc; font-weight: 700; font-size: 12.5px; }
+.pill--bad { background: #fdecec; color: #b42323; } .pill--ok { background: #e6f6ed; color: #127a45; }
+.tbl td a { color: var(--ink); text-decoration: none; font-weight: 600; } .tbl td a:hover { color: var(--blue); }
+.heat { display: grid; grid-template-columns: 28px repeat(24, minmax(0, 1fr)); gap: 3px; font-size: 11px; color: var(--muted); }
+.heat i { aspect-ratio: 1.6; border-radius: 4px; background: rgba(22,82,240,var(--a)); outline: 1px solid #f0f3f9; outline-offset: -1px; }
+.heat i:hover { outline: 2px solid var(--ink); }
+.heat__h { text-align: left; } .heat__d { font-weight: 700; align-self: center; }
+@media (max-width: 1200px) { .kpis--5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .srcs { grid-template-columns: 1fr; } }
+@media (max-width: 860px) { .grid--2, .kpis--5 { grid-template-columns: 1fr 1fr; } .grid--2 { grid-template-columns: 1fr; } }
 @media (max-width: 1100px) { .visit summary { grid-template-columns: 70px minmax(0, 1fr) minmax(0, 1fr) 14px; } .v-dev, .v-n { display: none !important; } .v-body { padding-left: 20px; } }
 @media (max-width: 860px) {
   body { grid-template-columns: 1fr; }
