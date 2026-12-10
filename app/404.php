@@ -21,6 +21,13 @@ try {
 <link rel="stylesheet" href="<?= $asset('style.css') ?>">
 </head>
 <body class="nf">
+  <div class="nf__bg" aria-hidden="true">
+    <svg viewBox="0 0 1440 320" preserveAspectRatio="none">
+      <defs><linearGradient id="nfg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1652f0" stop-opacity=".16"/><stop offset="1" stop-color="#1652f0" stop-opacity="0"/></linearGradient></defs>
+      <path class="nf__area" d="M0 250 L90 232 L180 241 L270 205 L360 214 L450 178 L540 190 L630 150 L720 166 L810 128 L900 142 L990 104 L1080 120 L1170 86 L1260 98 L1350 62 L1440 70 L1440 320 L0 320Z" fill="url(#nfg)"/>
+      <path class="nf__line" d="M0 250 L90 232 L180 241 L270 205 L360 214 L450 178 L540 190 L630 150 L720 166 L810 128 L900 142 L990 104 L1080 120 L1170 86 L1260 98 L1350 62 L1440 70" fill="none" stroke="#1652f0" stroke-opacity=".35" stroke-width="2" vector-effect="non-scaling-stroke" pathLength="1"/>
+    </svg>
+  </div>
   <main class="nf__box">
     <div class="nf__panel">
       <a class="nf__logo" href="<?= $home ?>"><img src="/logo/favicon.svg" alt="KursToday" width="40" height="40"></a>

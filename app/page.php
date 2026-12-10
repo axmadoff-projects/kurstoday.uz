@@ -243,7 +243,7 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
         <span><?= $view->e($t['share']) ?></span></button>
     </div>
     <div class="toolbar reveal">
-      <div class="seg seg--sm js-mode" role="radiogroup">
+      <div class="seg seg--sm js-mode js-lmode" role="radiogroup">
         <span class="seg__thumb" aria-hidden="true"></span>
         <button type="button" role="radio" aria-checked="true" data-mode="buy"><?= $view->e($t['want_buy']) ?></button>
         <button type="button" role="radio" aria-checked="false" data-mode="sell"><?= $view->e($t['want_sell']) ?></button>

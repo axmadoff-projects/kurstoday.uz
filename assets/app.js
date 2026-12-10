@@ -121,6 +121,10 @@
   var S = { mode: 'buy', ccy: document.body.dataset.ccy && ccys.indexOf(document.body.dataset.ccy) !== -1 ? document.body.dataset.ccy : ccys[0], amount: 100, unit: 'ccy', sort: 'best', q: '', all: false, open: null, range: 'day' };
 
   // key rate for the user's action: buying currency -> bank sells (lower is better); selling -> bank buys (higher is better)
+  // On phones the list below the finder has its own buy/sell switch (S.lmode), independent of the finder.
+  var MOB = window.matchMedia ? window.matchMedia('(max-width: 600px)') : { matches: false };
+  function listMode() { return MOB.matches && S.lmode ? S.lmode : S.mode; }
+  function withMode(m, fn) { var o = S.mode; S.mode = m; try { return fn(); } finally { S.mode = o; } }
   function keyOf(b) { return S.mode === 'buy' ? b.sell : b.buy; }
   function better(a, b) { return S.mode === 'buy' ? a - b : b - a; }
 
@@ -262,10 +266,13 @@
 
   function render() {
     if (!S.ccy) return;
+    if (MOB.matches && !S.lmode) S.lmode = S.mode;
     var list = ranked();
     var st = stats(list);
     renderFinder(list, st);
-    renderList(list, st);
+    var lm = listMode();
+    if (lm === S.mode) renderList(list, st);
+    else withMode(lm, function () { var l = ranked(); renderList(l, stats(l)); });
     renderSpread(list, st);
     renderAI(list, st);
     if (typeof drawMap === 'function' && M && M.map) drawMap();
@@ -275,8 +282,9 @@
   // Every buy/sell switch, currency picker and amount field on the page shows the same state.
   function syncControls(except) {
     document.querySelectorAll('.js-mode').forEach(function (g) {
-      g.dataset.mode = S.mode;
-      radio(g, g.querySelector('[data-mode="' + S.mode + '"]'));
+      var m = g.classList.contains('js-lmode') ? listMode() : S.mode;
+      g.dataset.mode = m;
+      radio(g, g.querySelector('[data-mode="' + m + '"]'));
     });
     document.querySelectorAll('.js-ccy').forEach(function (g) {
       var b = g.querySelector('[data-ccy="' + S.ccy + '"]'); if (b) radio(g, b);
@@ -309,7 +317,11 @@
   function update(except) { syncControls(except); render(); saveHash(); }
   document.addEventListener('click', function (e) {
     var m = e.target.closest('.js-mode [data-mode]');
-    if (m) { S.mode = m.dataset.mode; update(); return; }
+    if (m) {
+      if (MOB.matches && m.closest('.js-lmode')) S.lmode = m.dataset.mode;
+      else { S.mode = m.dataset.mode; if (!MOB.matches) S.lmode = null; }
+      update(); return;
+    }
     var c = e.target.closest('.js-ccy [data-ccy]');
     if (c) { S.ccy = c.dataset.ccy; update(); return; }
     var u = e.target.closest('.js-unit [data-unit]');
