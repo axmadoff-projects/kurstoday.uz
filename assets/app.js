@@ -179,7 +179,7 @@
       }).join('');
     }
     // Next banks after the winner; banks with the same best rate come first and are marked.
-    var alt = byBest.slice(1, 4);
+    var alt = byBest.slice(1, 5);
     // Wider gaps between digit groups: "1 213 000" instead of a tight "1213000".
     var spaced = function (s) { return esc(s).replace(/[\u00a0\u202f]/g, '<span class="gap"></span>'); };
     var range = st.worst != null && st.best != null ? Math.abs(tot(st.worst) - tot(st.best)) : 0;

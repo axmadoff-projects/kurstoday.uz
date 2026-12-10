@@ -1352,3 +1352,28 @@ a.bt__r span:first-child { color: var(--blue); font-weight: 700; }
   .bk__sec { margin-top: 22px; }
   .bk__note { display: none; }
 }
+
+/* Mobile v3 (12-10): first block shows the top 5 with the benefit; the list below has its own buy/sell toggle (synced via .js-mode) */
+@media (max-width: 600px) {
+  #f-alt { display: block !important; margin: 8px 0 0; padding: 0; }
+  #f-alt .alt { grid-template-columns: 18px minmax(0, 1fr) auto auto; gap: 8px; padding: 8px 2px; font-size: 13.5px; }
+  #f-alt .alt__bar { display: none; }
+  #f-alt .alt__rank { font-style: normal; color: var(--muted); font-weight: 700; font-size: 12px; }
+  #f-alt .alt__name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+  #f-alt .alt__rate { font-weight: 700; font-variant-numeric: tabular-nums; }
+  #f-alt .alt__tag { min-width: 64px; font-size: 12px; }
+  #f-alt .alt__l { display: none; }
+  #f-alt .alt__s { display: inline; }
+  .term .finder__save { display: inline-flex !important; margin: 6px 0 0 !important; font-size: 12.5px; }
+  .finder__save[hidden] { display: none !important; }
+  .term .win { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
+  /* list: its own buy/sell toggle, full width, above the currency chips */
+  #banks .toolbar { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  #banks .toolbar > .seg { display: grid !important; grid-template-columns: 1fr 1fr; width: 100%; }
+  #banks .toolbar > .seg button { padding: 8px 4px; font-size: 13.5px; }
+}
+@media (max-width: 600px) {
+  .term .win { display: flex; flex-direction: column; }
+  .term .win__head { display: block !important; order: 5; margin: 0; }
+  .term .win__head .finder__label { display: none; }
+}
