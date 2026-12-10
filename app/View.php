@@ -23,6 +23,7 @@ final class View
     {
         $s = $this->t[$key] ?? $key;
         foreach ($vars as $k => $v) {
+            if (is_array($v)) continue;
             $s = str_replace('{' . $k . '}', (string) $v, $s);
         }
         return $s;
@@ -56,9 +57,17 @@ final class View
             return $this->tr('ccy_' . $key, [
                 'name' => $this->t['ccy_names'][$this->pageCcy] ?? $this->pageCcy,
                 'gen'  => $this->t['ccy_gen'][$this->pageCcy] ?? $this->pageCcy,
-            ]);
+            ] + $this->metaVars());
         }
-        return $this->t[$key];
+        return $this->tr($key, $this->metaVars());
+    }
+
+    /** {date} (today, Tashkent) and {n} (bank count) for titles and descriptions. */
+    private function metaVars(): array
+    {
+        $day = (new DateTimeImmutable('now', new DateTimeZone('Asia/Tashkent')))->format('Y-m-d');
+        $long = $this->dateLong($day);
+        return ['date' => preg_replace('/,? \d{4}$/', '', $long), 'n' => (string) $this->bankCount()];
     }
 
     public function dateLong(string $iso): string
@@ -133,6 +142,30 @@ final class View
         $sells = array_filter(array_column($rows, 'sell'), fn($v) => $v !== null);
         $buys  = array_filter(array_column($rows, 'buy'), fn($v) => $v !== null);
         return ['sell' => $sells ? min($sells) : null, 'buy' => $buys ? max($buys) : null];
+    }
+
+    /**
+     * Today's facts for one currency, for the answer block, FAQ and structured data.
+     * @return array{sbank:string, sell:?float, bbank:string, buy:?float, cbu:?float, avg:?float}|null
+     */
+    public function summary(string $ccy): ?array
+    {
+        $rows = $this->banks($ccy);
+        if (!$rows) {
+            return null;
+        }
+        $bySell = array_values(array_filter($rows, fn($r) => $r['sell'] !== null));
+        $byBuy = array_values(array_filter($rows, fn($r) => $r['buy'] !== null));
+        usort($bySell, fn($a, $b) => $a['sell'] <=> $b['sell'] ?: strnatcasecmp($a['name'], $b['name']));
+        usort($byBuy, fn($a, $b) => $b['buy'] <=> $a['buy'] ?: strnatcasecmp($a['name'], $b['name']));
+        $c = $this->cbu()[$ccy] ?? null;
+        $cbu = $c ? $c['rate'] / max(1, $c['nominal']) : null;
+        $avg = $cbu && $bySell ? (array_sum(array_column($bySell, 'sell')) / count($bySell) / $cbu - 1) * 100 : null;
+        return [
+            'sbank' => $bySell[0]['name'] ?? '', 'sell' => $bySell[0]['sell'] ?? null,
+            'bbank' => $byBuy[0]['name'] ?? '', 'buy' => $byBuy[0]['buy'] ?? null,
+            'cbu' => $cbu, 'avg' => $avg,
+        ];
     }
 
     /** Banks sorted for the default view (buying currency): cheapest seller first. */

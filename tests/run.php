@@ -54,6 +54,12 @@ $way = array_values(array_filter($br, fn($b) => $b['name'] === 'Asakabank filial
 check($way && $way[0]['lat'] === 41.31, 'branches: ways use their centre');
 ob_start(); require __DIR__ . '/../app/page.php'; $html = ob_get_clean();
 check(str_contains($html, 'Банки по выгодности') && str_contains($html, 'id="finder"') && substr_count($html, 'class="row"') === 3, 'page renders finder and 3 USD rows');
+$sm = $view->summary('USD');
+check($sm['sbank'] === 'Infinbank' && $sm['sell'] === 12110.0, 'summary: best seller');
+preg_match('#<script type="application/ld\+json">(.*?)</script>#s', $html, $ldm);
+$ldj = json_decode($ldm[1] ?? '', true);
+check(is_array($ldj) && in_array('FAQPage', array_column($ldj['@graph'], '@type'), true), 'JSON-LD parses and has FAQPage');
+check(str_contains($html, 'class="answer"') && str_contains($html, 'id="faq"') && str_contains($html, 'og:image'), 'answer, FAQ and og:image rendered');
 
 // Banks' own sites: expected USD buy/sell per fixture (real responses of 2026-12-09, trimmed).
 $siteCbu = ['USD' => 12101.96, 'EUR' => 13153.62, 'RUB' => 145.69, 'GBP' => 15732.55, 'KZT' => 26.33];
@@ -93,8 +99,8 @@ check($o['banks']['USD']['a']['sell'] === 110, 'override: expired by time');
 $o = Site::applyOverrides($d, ['rates' => ['USD' => ['a' => ['sell' => 105, 'base' => [100.0, 110.0]], 'b' => ['sell' => 105, 'base' => [101, 112]]]]]);
 check($o['banks']['USD']['a']['sell'] === 105.0 && $o['banks']['USD']['b']['sell'] === 111, 'override: lasts until the source rate changes');
 $bl = Site::normaliseBlocks([['id' => 'cbu', 'on' => false], ['id' => 'x'], ['id' => 'banks', 'on' => true], ['id' => 'cbu']]);
-check(array_column($bl, 'id') === ['cbu', 'banks', 'map', 'spread'] && $bl[0]['on'] === false, 'blocks: unknown/duplicate dropped, missing appended');
-check(Site::visibleBlocks(['blocks' => $bl]) === ['banks', 'map', 'spread'], 'blocks: hidden ones skipped');
+check(array_column($bl, 'id') === ['cbu', 'banks', 'map', 'spread', 'faq'] && $bl[0]['on'] === false, 'blocks: unknown/duplicate dropped, missing appended');
+check(Site::visibleBlocks(['blocks' => $bl]) === ['banks', 'map', 'spread', 'faq'], 'blocks: hidden ones skipped');
 $sd = sys_get_temp_dir() . '/kt-stats-' . getmypid();
 $st = new Stats($sd);
 $st->record('1.1.1.1', 'UA', true, '/', 'uz', 'mobile', 'google.com', ['route'], strtotime('2026-12-10 12:00'));

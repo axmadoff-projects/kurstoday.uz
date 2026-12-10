@@ -18,8 +18,71 @@ $initial = $view->banksBySell($first);
 $S = array_merge(Site::defaults(), $view->config['settings'] ?? []);
 $S['blocks'] = Site::normaliseBlocks($S['blocks']);
 $blocks = Site::visibleBlocks($S);
-$navKey = ['banks' => 'nav_banks', 'map' => 'map_title', 'cbu' => 'nav_cbu', 'spread' => 'nav_ai'];
+$navKey = ['banks' => 'nav_banks', 'map' => 'map_title', 'cbu' => 'nav_cbu', 'spread' => 'nav_ai', 'faq' => 'faq_title'];
 $B = [];
+// ---------- answer block, FAQ and structured data (server-rendered for search engines) ----------
+$fmtR = fn(?float $v) => $v === null ? '—' : $view->rate($v);
+$lc = fn(string $s) => mb_strtolower($s);
+$checkedAt = $view->data['checked'] ?? null;
+$timeT = $checkedAt ? (new DateTimeImmutable($checkedAt))->setTimezone(new DateTimeZone('Asia/Tashkent'))->format('H:i') : '';
+$todayT = (new DateTimeImmutable('now', new DateTimeZone('Asia/Tashkent')))->format('Y-m-d');
+$dateShort = preg_replace('/,? \d{4}$/', '', $view->dateLong($todayT));
+$ccyVars = function (string $code) use ($view, $t, $fmtR, $timeT, $dateShort) {
+    $sm = $view->summary($code);
+    if (!$sm || $sm['sell'] === null || $sm['buy'] === null) {
+        return null;
+    }
+    return ['name' => $t['ccy_names'][$code] ?? $code, 'gen' => $t['ccy_gen'][$code] ?? $code, 'gen_acc' => $t['ccy_acc'][$code] ?? ($t['ccy_gen'][$code] ?? $code),
+        'sbank' => $sm['sbank'], 'sbank_in' => $sm['sbank'], 'sell' => $fmtR($sm['sell']), 'bbank' => $sm['bbank'], 'bbank_in' => $sm['bbank'], 'buy' => $fmtR($sm['buy']),
+        'cbu' => $sm['cbu'] ? $view->num($sm['cbu'], 2) : '—', 'avg' => $sm['avg'] !== null ? $view->num($sm['avg'], 2) : null,
+        'time' => $timeT, 'date' => $dateShort, 'n' => (string) $view->bankCount(), 'raw' => $sm];
+};
+$items = [];
+foreach (array_slice($ccys, 0, 3) as $code) {
+    if ($v = $ccyVars($code)) {
+        $items[] = $view->tr('ans_item', ['name' => $lc($v['name']), 'bank' => $v['sbank'], 'rate' => $v['sell']]);
+    }
+}
+$homeVars = ['list' => implode('; ', $items), 'date' => $dateShort, 'n' => (string) $view->bankCount(), 'time' => $timeT];
+$pv = $view->pageCcy ? $ccyVars($view->pageCcy) : null;
+$usdV = $ccyVars('USD');
+$answer = $pv ? $view->tr('ans_ccy', $pv) : ($items ? $view->tr('ans_home', $homeVars) : '');
+$fv = $pv ?? $usdV;
+$faq = [];
+if ($view->data) {
+    $faq[] = $pv ? [$view->tr('faq_q1', $pv), $view->tr('faq_a1', $pv)] : [$t['faq_q1h'], $view->tr('faq_a1h', $homeVars)];
+    if ($fv) {
+        $faq[] = [$t['faq_q2'], $view->tr('faq_a2', $fv) . ($pv && $pv['avg'] !== null ? $view->tr('faq_a2avg', $pv) : '')];
+    }
+    $faq[] = [$t['faq_q3'], $t['faq_a3']];
+    $faq[] = [$t['faq_q4'], $t['faq_a4']];
+}
+$pageUrl = $site . $view->url($view->lang);
+$homeUrl = $site . $view->url($view->lang, '');
+$ld = ['@context' => 'https://schema.org', '@graph' => [
+    ['@type' => 'Organization', '@id' => $site . '/#org', 'name' => 'KursToday', 'url' => $site . '/', 'logo' => $site . '/logo/icon-512.png']
+        + (!empty($S['telegram_url']) ? ['sameAs' => [$S['telegram_url']]] : []),
+    ['@type' => 'WebSite', '@id' => $site . '/#site', 'name' => 'KursToday', 'url' => $site . '/', 'inLanguage' => ['uz', 'ru'], 'publisher' => ['@id' => $site . '/#org']],
+    ['@type' => 'WebPage', '@id' => $pageUrl . '#page', 'url' => $pageUrl, 'name' => $view->meta('title'), 'description' => $view->meta('description'),
+        'inLanguage' => $view->lang, 'isPartOf' => ['@id' => $site . '/#site']] + ($checkedAt ? ['dateModified' => $checkedAt] : []),
+]];
+if ($view->pageCcy) {
+    $ld['@graph'][] = ['@type' => 'BreadcrumbList', 'itemListElement' => [
+        ['@type' => 'ListItem', 'position' => 1, 'name' => 'KursToday', 'item' => $homeUrl],
+        ['@type' => 'ListItem', 'position' => 2, 'name' => $view->meta('h1'), 'item' => $pageUrl]]];
+}
+foreach ($view->pageCcy ? [$view->pageCcy] : array_slice($ccys, 0, 3) as $code) {
+    if (isset($cbu[$code])) {
+        $ld['@graph'][] = ['@type' => 'ExchangeRateSpecification', 'currency' => $code,
+            'currentExchangeRate' => ['@type' => 'UnitPriceSpecification', 'price' => round($cbu[$code]['rate'] / max(1, $cbu[$code]['nominal']), 4), 'priceCurrency' => 'UZS'],
+            'name' => $view->lang === 'ru' ? 'Курс ЦБ Республики Узбекистан' : 'O‘zbekiston Respublikasi Markaziy banki kursi'];
+    }
+}
+if ($faq && in_array('faq', $blocks, true)) {
+    $ld['@graph'][] = ['@type' => 'FAQPage', 'mainEntity' => array_map(fn($q) => ['@type' => 'Question', 'name' => $q[0],
+        'acceptedAnswer' => ['@type' => 'Answer', 'text' => $q[1]]], $faq)];
+}
+$ogImg = $site . '/assets/og-' . $view->lang . '.jpg';
 $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?? '')) : '';
 ?><!DOCTYPE html>
 <html lang="<?= $t['html_lang'] ?>">
@@ -36,14 +99,20 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
 <meta property="og:description" content="<?= $view->e($view->meta('description')) ?>">
 <meta property="og:type" content="website">
 <meta property="og:url" content="<?= $site . $view->url($view->lang) ?>">
+<meta property="og:site_name" content="KursToday">
+<meta property="og:locale" content="<?= $view->lang === 'ru' ? 'ru_RU' : 'uz_UZ' ?>">
+<meta property="og:image" content="<?= $ogImg ?>">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="<?= $ogImg ?>">
+<script type="application/ld+json"><?= json_encode($ld, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?></script>
 <meta name="theme-color" content="#1652f0">
 <link rel="icon" type="image/svg+xml" href="/logo/favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="/logo/favicon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/logo/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<link rel="preload" href="/assets/fonts/manrope-<?= $view->lang === 'ru' ? 'cyrillic' : 'latin' ?>-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="<?= $asset('style.css') ?>">
 </head>
 <body id="top" data-ccy="<?= $view->e($first) ?>">
@@ -91,6 +160,7 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
       <div class="hero__head">
         <p class="eyebrow"><span class="dot"></span><?= $view->e($t['updated']) ?> <?= $view->e($view->time($view->data['checked'] ?? null)) ?><span class="js-next"></span></p>
         <h1><?= $view->e($view->meta('h1')) ?></h1>
+        <?php if ($answer !== ''): ?><p class="answer"><?= $view->e($answer) ?></p><?php endif; ?>
         <?php if ($ccys): $usd = $view->bestOf($first); ?>
         <ul class="hstat">
           <li><b data-count="<?= $nBanks ?>"><?= $nBanks ?></b> <?= $view->e($t['stat_banks']) ?></li>
@@ -150,7 +220,7 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
   <section class="wrap block" id="banks" aria-labelledby="banks-h">
     <div class="block__head">
       <div>
-        <h2 id="banks-h"><?= $view->e($t['banks_title']) ?></h2>
+        <h2 id="banks-h"><?= $view->e($view->pageCcy ? $view->tr('ccy_banks_title', $pv ?? ['name' => $view->pageCcy, 'gen' => $view->pageCcy]) : $t['banks_title']) ?></h2>
         <p class="block__sub" id="b-sub"><?= $view->e($first) ?> · <?= $view->e($t['want_buy']) ?></p>
       </div>
       <button type="button" class="share" id="b-share">
@@ -339,7 +409,18 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
     </div>
   </section>
   <?php endif; ?>
-  <?php $B['spread'] = ob_get_clean();
+  <?php $B['spread'] = ob_get_clean(); ob_start(); ?>
+  <?php if ($faq): ?>
+  <section class="wrap block faq" id="faq" aria-labelledby="faq-h">
+    <div class="block__head"><div><h2 id="faq-h"><?= $view->e($t['faq_title']) ?></h2></div></div>
+    <div class="faq__list">
+      <?php foreach ($faq as $i => [$q, $a]): ?>
+      <details class="faq__item"<?= $i === 0 ? ' open' : '' ?>><summary><?= $view->e($q) ?></summary><p><?= $view->e($a) ?></p></details>
+      <?php endforeach; ?>
+    </div>
+  </section>
+  <?php endif; ?>
+  <?php $B['faq'] = ob_get_clean();
   foreach ($blocks as $id) { echo $B[$id] ?? ''; } ?>
 </main>
 
@@ -372,7 +453,7 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
   </div>
   <div class="wrap foot__bot">
     <p>© <?= date('Y') ?> kurstoday.uz</p>
-    <p class="foot__src"><?= $view->e($t['source_cbu']) ?> <a href="https://cbu.uz" target="_blank" rel="noopener">cbu.uz</a></p>
+    <p class="foot__src"><?= $view->e($t['source_cbu']) ?> <a href="https://cbu.uz" target="_blank" rel="noopener">cbu.uz</a> · <a href="<?= $view->lang === 'ru' ? '/ru/' : '/' ?>about/"><?= $view->lang === 'ru' ? 'О проекте' : 'Loyiha haqida' ?></a> · <a href="<?= $view->lang === 'ru' ? '/ru/' : '/' ?>privacy/"><?= $view->lang === 'ru' ? 'Конфиденциальность' : 'Maxfiylik' ?></a></p>
     <a class="foot__up" href="#top" aria-label="<?= $view->e($t['foot_up']) ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
   </div>
 </footer>

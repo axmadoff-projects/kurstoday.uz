@@ -3,4 +3,4 @@ Disallow: /api/
 Disallow: /admin/
 Disallow: /storage/
 
-Sitemap: https://kurstoday.uz/sitemap.xml
+Sitemap: https://kurstoday.uz/sitemap.php

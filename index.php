@@ -8,6 +8,29 @@ $config = require __DIR__ . '/app/config.php';
 $i18n   = require __DIR__ . '/app/i18n.php';
 
 // Currency pages (/usd/, /ru/usd/) are small stubs that set $PAGE_LANG and $PAGE_CCY before including this file.
+// Only real pages render; any other path is a 404 (nginx sends unknown paths here).
+$reqPath = (string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+if ($reqPath === '/sitemap.xml') {
+    require __DIR__ . '/sitemap.php';
+    exit;
+}
+if ($reqPath === '/index.php') {
+    header('Location: /', true, 301);
+    exit;
+}
+$base = (($PAGE_LANG ?? '') === 'ru' ? '/ru/' : '/') . (isset($PAGE_CCY) ? strtolower($PAGE_CCY) . '/' : '');
+$okPaths = [$base, $base . 'index.php', rtrim($base, '/') ?: '/'];
+if (!isset($PAGE_LANG) && !isset($PAGE_CCY)) {
+    $okPaths = array_merge($okPaths, ['/ru', '/ru/']); // /ru/ via nginx rewrite to /?lang=ru
+}
+if (!in_array($reqPath, $okPaths, true)) {
+    http_response_code(404);
+    header('Content-Type: text/html; charset=utf-8');
+    header('X-Robots-Tag: noindex');
+    $ru = str_starts_with($reqPath, '/ru/');
+    require __DIR__ . '/app/404.php';
+    exit;
+}
 $lang  = ($PAGE_LANG ?? $_GET['lang'] ?? '') === 'ru' ? 'ru' : 'uz';
 $pageCcy = isset($PAGE_CCY) && in_array($PAGE_CCY, $config['currencies'], true) ? $PAGE_CCY : null;
 $store = new Store($config['storage']);

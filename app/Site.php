@@ -8,7 +8,7 @@ declare(strict_types=1);
 final class Site
 {
     /** Page blocks after the hero, in default order. */
-    public const BLOCKS = ['banks', 'map', 'cbu', 'spread'];
+    public const BLOCKS = ['banks', 'map', 'cbu', 'spread', 'faq'];
 
     public static function defaults(): array
     {
