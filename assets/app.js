@@ -69,7 +69,7 @@
   var SRC_TIME = D.checked ? new Date(D.checked).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' }) : '';
   var T = D.t || {};
   var $ = function (id) { return document.getElementById(id); };
-  var LIMIT = 10;
+  var LIMIT = matchMedia('(max-width: 600px)').matches ? 5 : 10;
 
   // ---------- helpers ----------
   function fmt(v, dec) {
