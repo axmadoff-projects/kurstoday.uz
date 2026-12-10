@@ -160,7 +160,20 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
       <div class="hero__head">
         <p class="eyebrow"><span class="dot"></span><?= $view->e($t['updated']) ?> <?= $view->e($view->time($view->data['checked'] ?? null)) ?><span class="js-next"></span></p>
         <h1><?= $view->e($view->meta('h1')) ?></h1>
-        <?php if ($answer !== ''): ?><p class="answer"><?= $view->e($answer) ?></p><?php endif; ?>
+        <?php if ($answer !== ''):
+          // Same text as before; bank names and amounts only get highlight tags.
+          $ansHtml = $view->e($answer);
+          $hlBanks = [];
+          foreach (array_merge([$pv], array_map($ccyVars, array_slice($ccys, 0, 3))) as $hv) {
+              if ($hv) { $hlBanks[$hv['sbank']] = 1; $hlBanks[$hv['bbank']] = 1; }
+          }
+          $hlBanks = array_keys($hlBanks);
+          usort($hlBanks, fn($a, $b) => mb_strlen($b) <=> mb_strlen($a));
+          if ($hlBanks) {
+              $ansHtml = preg_replace('~(' . implode('|', array_map(fn($b) => preg_quote($view->e($b), '~'), $hlBanks)) . ')~u', '<b class="hl-bank">$1</b>', $ansHtml);
+          }
+          $ansHtml = preg_replace('~(\d{1,3}(?:[\x{00A0}\x{202F} ]\d{3})*(?:,\d+)?[\x{00A0} ](?:сум|so‘m|so&#039;m))~u', '<b class="hl-rate">$1</b>', $ansHtml);
+        ?><p class="answer" data-label="<?= $view->e($view->lang === 'ru' ? 'Коротко на сегодня' : 'Bugun qisqacha') ?>"><?= $ansHtml ?></p><?php endif; ?>
         <?php if ($ccys): $usd = $view->bestOf($first); ?>
         <ul class="hstat">
           <li><b data-count="<?= $nBanks ?>"><?= $nBanks ?></b> <?= $view->e($t['stat_banks']) ?></li>
