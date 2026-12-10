@@ -10,6 +10,7 @@ require __DIR__ . '/../app/Store.php';
 require __DIR__ . '/../app/Site.php';
 require __DIR__ . '/../app/Stats.php';
 require __DIR__ . '/../app/Auth.php';
+require __DIR__ . '/../app/Support.php';
 $config = require __DIR__ . '/../app/config.php';
 
 header('Content-Type: text/html; charset=utf-8');
@@ -30,6 +31,7 @@ const PAGES = [
     'visits'   => 'Посетители',
     'rates'    => 'Курсы вручную',
     'blocks'   => 'Блоки сайта',
+    'support'  => 'Чат поддержки',
     'settings' => 'Настройки',
     'system'   => 'Система',
 ];
@@ -179,6 +181,44 @@ if ($action === 'save_settings') {
     go('settings');
 }
 
+if (in_array($action, ['support_save', 'support_connect', 'support_test'], true)) {
+    $sup = new Support($store, $storage);
+    $ss = $sup->settings();
+    try {
+        if ($action === 'support_save') {
+            $tok = trim((string) ($_POST['token'] ?? ''));
+            if ($tok !== '') {
+                if (!preg_match('~^\d{5,15}:[A-Za-z0-9_-]{30,60}$~', $tok)) {
+                    throw new RuntimeException('Токен не похож на токен от @BotFather (вида 123456:ABC...).');
+                }
+                $me = $sup->api('getMe', [], $tok);
+                $ss = ['token' => $tok, 'bot' => (string) ($me['username'] ?? ''), 'secret' => '', 'chat_id' => 0, 'chat_title' => '', 'forum' => false, 'bind_code' => ''] + $ss;
+                $action = 'support_connect';
+            }
+            $ss['on'] = isset($_POST['on']);
+            $sup->saveSettings($ss);
+            logAction($store, 'Чат поддержки: настройки' . ($tok !== '' ? ', новый бот @' . $ss['bot'] : '') . ($ss['on'] ? ', включён' : ', выключен'));
+        }
+        if ($action === 'support_connect') {
+            $ss['secret'] = bin2hex(random_bytes(24));
+            $sup->api('setWebhook', ['url' => rtrim($config['site_url'], '/') . '/api/tg.php', 'secret_token' => $ss['secret'], 'allowed_updates' => ['message'], 'drop_pending_updates' => true]);
+            if (!$ss['chat_id'] || isset($_POST['rebind'])) {
+                $ss['bind_code'] = strtoupper(bin2hex(random_bytes(4)));
+            }
+            $sup->saveSettings($ss);
+            flash('Бот подключён к сайту.' . ($ss['bind_code'] ? ' Теперь подключите группу (шаги ниже).' : ''));
+        } elseif ($action === 'support_test') {
+            $sup->api('sendMessage', ['chat_id' => $ss['chat_id'], 'text' => 'Проверка: чат поддержки kurstoday.uz работает.']);
+            flash('Тестовое сообщение отправлено в группу.');
+        } else {
+            flash('Сохранено.');
+        }
+    } catch (Throwable $e) {
+        flash($e->getMessage(), 'err');
+    }
+    go('support');
+}
+
 $page = array_key_exists($_GET['p'] ?? '', PAGES) ? $_GET['p'] : 'dash';
 $flash = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
@@ -190,6 +230,7 @@ match ($page) {
     'visits'   => pageVisits(new Stats($storage . '/stats'), $names, is_file($storage . '/geo/v4.bin')),
     'rates'    => pageRates($raw, $ov, $names, $csrf),
     'blocks'   => pageBlocks($settings, $csrf),
+    'support'  => pageSupport(new Support($store, $storage), $csrf),
     'settings' => pageSettings($settings, $csrf),
     'system'   => pageSystem($raw, $store, $names, $storage),
 };
@@ -255,6 +296,7 @@ function icon(string $id): string
         'visits'   => '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 0 1 0 7M21 20c0-2.6-1.6-4.8-4-5.6"/>',
         'rates'    => '<path d="M5 9h12l-3-3M19 15H7l3 3"/>',
         'blocks'   => '<path d="M4 5h16M4 12h16M4 19h10"/>',
+        'support'  => '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
         'settings' => '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
         'system'   => '<path d="M4 6h16v9H4zM9 19h6M12 15v4"/>',
         'site'     => '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
@@ -635,6 +677,55 @@ function pageBlocks(array $s, string $csrf): void
     </script>
 <?php }
 
+function pageSupport(Support $sup, string $csrf): void
+{
+    $s = $sup->settings();
+    $convs = $sup->recent(25);
+    $hook = null;
+    if ($s['token'] !== '') {
+        try { $hook = $sup->api('getWebhookInfo'); } catch (Throwable $e) { $hook = ['last_error_message' => $e->getMessage()]; }
+    }
+    $hookOk = $hook && !empty($hook['url']) && empty($hook['last_error_message']);
+    ?>
+    <header class="head"><div><h1>Чат поддержки</h1><p class="muted">Окно чата в правом нижнем углу сайта. Каждое обращение приходит в вашу Telegram-группу отдельной темой; отвечаете в теме, ответ появляется у посетителя.</p></div></header>
+    <section class="kpis">
+      <div class="kpi <?= $s['bot'] ? 'kpi--good' : '' ?>"><span>Бот</span><b><?= $s['bot'] ? '@' . h($s['bot']) : '—' ?></b><em><?= $s['token'] ? ($hookOk ? 'связь с сайтом в норме' : 'вебхук: ' . h(mb_strimwidth((string) ($hook['last_error_message'] ?? 'не подключён'), 0, 60, '…'))) : 'токен не задан' ?></em></div>
+      <div class="kpi <?= $s['chat_id'] ? 'kpi--good' : '' ?>"><span>Группа</span><b><?= $s['chat_id'] ? h($s['chat_title'] ?: 'подключена') : '—' ?></b><em><?= $s['chat_id'] ? ($s['forum'] ? 'темы включены: обращение = тема' : 'темы выключены: отвечайте reply') : 'не подключена' ?></em></div>
+      <div class="kpi <?= $sup->enabled() ? 'kpi--good' : 'kpi--bad' ?>"><span>Чат на сайте</span><b><?= $sup->enabled() ? 'Показан' : 'Скрыт' ?></b><em><?= $s['on'] ? ($s['chat_id'] ? 'включён' : 'включится после подключения группы') : 'выключен в настройках' ?></em></div>
+    </section>
+    <form method="post" class="card form" autocomplete="off">
+      <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
+      <label>Токен бота<small>Создайте бота в Telegram у @BotFather (/newbot) и вставьте токен. <?= $s['token'] ? 'Сейчас сохранён токен бота @' . h($s['bot']) . '; оставьте поле пустым, чтобы не менять.' : '' ?></small>
+        <input class="in" type="password" name="token" placeholder="<?= $s['token'] ? '•••••••• (сохранён)' : '123456789:AA...' ?>" autocomplete="new-password"></label>
+      <label class="row-sw"><span class="sw"><input type="checkbox" name="on" value="1"<?= $s['on'] ? ' checked' : '' ?>><i></i></span> Показывать чат на сайте</label>
+      <div class="bar"><button class="btn" name="action" value="support_save">Сохранить</button>
+        <?php if ($s['token']): ?><button class="btn btn--line" name="action" value="support_connect">Переподключить вебхук</button><?php endif; ?>
+        <?php if ($s['chat_id']): ?><button class="btn btn--line" name="action" value="support_test">Тест в группу</button><button class="btn btn--line" name="action" value="support_connect" onclick="this.form.insertAdjacentHTML('beforeend','<input type=hidden name=rebind value=1>')">Сменить группу</button><?php endif; ?></div>
+    </form>
+    <?php if ($s['token'] && $s['bind_code']): ?>
+    <section class="card form">
+      <h2>Подключить группу</h2>
+      <ol class="steps">
+        <li>Создайте группу в Telegram (например «KursToday поддержка»).</li>
+        <li>В настройках группы включите <b>«Темы»</b> (Topics): тогда каждое обращение будет отдельной комнатой.</li>
+        <li>Добавьте в группу бота @<?= h($s['bot']) ?> и сделайте его <b>администратором</b> с правом «Управление темами».</li>
+        <li>Отправьте в группу сообщение: <code>/bind <?= h($s['bind_code']) ?></code></li>
+        <li>Обновите эту страницу: группа появится сверху.</li>
+      </ol>
+    </section>
+    <?php endif; ?>
+    <section class="card card--flush"><div class="card__h"><h2>Последние обращения</h2></div>
+      <?php if ($convs): ?><div class="tbl-wrap"><table class="tbl tbl--sm"><thead><tr><th>#</th><th>Имя / контакт</th><th>Последнее сообщение</th><th>Сообщений</th><th>Статус</th></tr></thead><tbody>
+      <?php foreach ($convs as $c): $last = end($c['msgs']) ?: ['t' => $c['created'], 'x' => '']; ?>
+        <tr><th>#<?= (int) $c['id'] ?></th><td><?= h($c['name'] ?: 'Гость') ?><?= $c['contact'] ? '<br><small class="muted">' . h($c['contact']) . '</small>' : '' ?></td>
+          <td><small class="muted"><?= h(date('d.m H:i', (int) $last['t'])) ?> · <?= $last['f'] === 'o' ? 'оператор' : ($last['f'] === 's' ? 'система' : 'посетитель') ?></small><br><?= h(mb_strimwidth($last['f'] === 's' ? 'Обращение закрыто' : (string) $last['x'], 0, 90, '…')) ?></td>
+          <td><?= count($c['msgs']) ?></td>
+          <td><?= !empty($c['err']) ? '<span class="tag tag--bad" title="' . h($c['err']) . '">ошибка отправки</span>' : ($c['closed'] ? 'закрыто' : ($last['f'] === 'u' ? '<span class="tag tag--bad">ждёт ответа</span>' : '<span class="tag tag--site">отвечено</span>')) ?></td></tr>
+      <?php endforeach; ?></tbody></table></div>
+      <?php else: ?><p class="empty">Обращений пока нет</p><?php endif; ?>
+    </section>
+<?php }
+
 function pageSettings(array $s, string $csrf): void
 { ?>
     <header class="head"><div><h1>Настройки</h1><p class="muted">Ссылки и объявления на сайте.</p></div></header>
@@ -812,6 +903,10 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--blue); }
 .filters .in { width: auto; min-width: 150px; }
 .filters a { color: var(--blue); font-weight: 700; }
 .btn--sm { padding: 8px 16px; box-shadow: none; }
+.btn--line { background: #fff; color: var(--blue); border: 1px solid var(--line); box-shadow: none; }
+.btn--line:hover { box-shadow: none; background: #eef3ff; }
+.steps { margin: 8px 0 0; padding-left: 20px; line-height: 1.9; }
+.steps code { background: #eef3ff; color: var(--blue); padding: 3px 8px; border-radius: 6px; font-weight: 800; user-select: all; }
 .pad { padding: 18px 20px; }
 .small { font-size: 12px; margin-top: 10px; }
 .visit { border-bottom: 1px solid #eef2f8; }

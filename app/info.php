@@ -3,6 +3,7 @@
  * Info pages: /about/, /privacy/ (and /ru/...). Stubs set $INFO_PAGE and $PAGE_LANG.
  */
 declare(strict_types=1);
+require_once __DIR__ . '/Support.php';
 
 require_once __DIR__ . '/Store.php';
 require_once __DIR__ . '/Site.php';
@@ -155,5 +156,5 @@ $otherName = $C[$other][$ru ? 'ru' : 'uz'][0];
   </nav>
   <p>© <?= date('Y') ?> kurstoday.uz</p>
 </div></footer>
-</body>
+<?= Support::tag($config, $ru) ?></body>
 </html>

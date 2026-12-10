@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/Support.php';
 require_once __DIR__ . '/logo.php';
 require_once __DIR__ . '/Site.php';
 /** @var View $view */
@@ -479,5 +480,5 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
 </footer>
 <script>window.KURS = <?= $view->jsData() ?>;</script>
 <script src="<?= $asset('app.js') ?>" defer></script>
-</body>
+<?= Support::tag($view->config, $view->lang === 'ru') ?></body>
 </html>

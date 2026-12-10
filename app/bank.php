@@ -4,6 +4,7 @@
  * index.php sets $BANK_SLUG (null for the list) and $ru before including this file.
  */
 declare(strict_types=1);
+require_once __DIR__ . '/Support.php';
 
 require_once __DIR__ . '/Store.php';
 require_once __DIR__ . '/View.php';
@@ -324,5 +325,5 @@ header('Cache-Control: no-cache');
     ru: document.referrer.slice(0, 300), u: location.search.slice(1, 400), n: n, sc: screen.width + 'x' + screen.height })], { type: 'application/json' }));
 })();
 </script>
-</body>
+<?= Support::tag($config, $ru) ?></body>
 </html>
