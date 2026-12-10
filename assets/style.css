@@ -918,3 +918,106 @@ span.gap { display: inline-block; width: .25em; }
 .band.ai .ai__in { padding-top: 40px; padding-bottom: 44px; }
 .foot { margin-top: 56px; }
 @media (max-width: 760px) { .block { padding-top: 32px; } .band { margin-top: 36px; } .foot { margin-top: 44px; } }
+
+/* ======================================================================
+   Mobile: compact, rates first (2026-12-10)
+   ====================================================================== */
+.alt__s { display: none; }
+@media (max-width: 600px) {
+  /* hero: one status line, no stat list, title smaller */
+  .hero__in { padding-top: 14px; padding-bottom: 16px; }
+  .hero h1 { font-size: 21px; line-height: 1.2; margin: 0 0 4px; }
+  .hero .eyebrow { font-size: 12px; margin: 0 0 6px; }
+  .hstat { display: none; }
+  .hero__head { margin-bottom: 10px; }
+  .hero .notice { padding: 8px 12px; font-size: 13px; margin: 6px 0 0; }
+  .term { padding: 12px; border-radius: 16px; }
+  .term .seg button { padding-top: 9px; padding-bottom: 9px; }
+  .finder__input input { font-size: 24px; }
+  /* quick amounts: four equal chips, no overflow */
+  .quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; overflow: visible; }
+  .quick button { padding: 6px 2px; font-size: 12px; white-space: nowrap; min-width: 0; }
+  .win { padding: 12px 14px; }
+  .finder__bank { font-size: 20px; }
+  .finder__total b { font-size: 20px; }
+  /* runner-ups: name + rate + short difference */
+  #f-alt .alt { grid-template-columns: 18px minmax(0, 1fr) auto auto; gap: 8px; padding: 9px 2px; }
+  #f-alt .alt__bar { display: none; }
+  #f-alt .alt__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  #f-alt .alt__l { display: none; }
+  #f-alt .alt__s { display: inline; }
+  #f-alt .alt__tag { font-size: 12px; }
+
+  /* bank list: controls in fewer rows */
+  .block__head { margin-bottom: 12px; }
+  .block h2 { font-size: 21px; }
+  .block__sub { font-size: 13px; }
+  .toolbar { gap: 8px; margin-bottom: 8px; }
+  .toolbar > .seg { display: none; }               /* buy/sell is set in the finder above */
+  .toolbar .amount { display: none; }              /* amount too */
+  .chips--bar button { padding: 7px 8px; font-size: 13px; }
+  .toolbar--2 .tools { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; }
+  .toolbar--2 .pills { flex: none; overflow-x: auto; scrollbar-width: none; max-width: 62%; }
+  .toolbar--2 .pills button { white-space: nowrap; padding: 7px 10px; font-size: 12.5px; }
+  .toolbar--2 .search { flex: 1; min-width: 0; }
+  .toolbar--2 .search input { min-width: 0; width: 100%; font-size: 14px; }
+  #b-list .src { display: none; }                  /* update time is in the subtitle */
+  #banks .hint { display: none; }
+  .tag-best, .row__badge { font-size: 10.5px; }
+
+  /* CBU: three compact cards per row, short chart */
+  #cbu .block__sub { display: none; }
+  .cbu__cards { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; }
+  .ccard { padding: 8px 8px 6px !important; border-radius: 12px !important; }
+  .ccard__top { font-size: 11.5px; }
+  .ccard__rate { font-size: 15px !important; }
+  .ccard__diff { font-size: 11px; }
+  .ccard .spark { height: 16px; }
+  .chart svg, #chart { height: 150px; }
+  .all summary { font-size: 14px; }
+
+  /* analytics: no badge or lead, tight cards */
+  .ai__badge, #spread .block__sub { display: none; }
+  .band.ai .ai__in { padding-top: 28px; padding-bottom: 28px; }
+  #spread .block__head { gap: 10px; }
+  .ai__tabs { margin-bottom: 12px; }
+  .ai__card { padding: 12px 14px !important; }
+  #ai-story li { font-size: 13.5px; padding: 7px 0; }
+  .ai__gauge svg { max-width: 210px; margin: 0 auto; display: block; }
+  .ai__gv b { font-size: 22px; }
+  .sp__kpi { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; }
+  .sp__kpi li { padding: 10px !important; }
+  .sp__kpi span { font-size: 10px !important; line-height: 1.25; }
+  .sp__kpi b { font-size: 16px !important; }
+  .sp__kpi small { font-size: 10.5px !important; }
+
+  /* footer: brand + currency links only */
+  .foot__col:not(:first-of-type), .foot__rates { display: none !important; }
+  .foot__brand p:not(.foot__live) { display: none; }
+}
+@media (max-width: 600px) {
+  #b-list .row .tag { display: none; }             /* the green row already marks the best bank */
+  .block__head { flex-wrap: nowrap; align-items: flex-start; }
+  .block__head .share { flex: none; }
+  .chart figcaption { font-size: 12.5px; }
+  .chart figcaption b { font-size: 15px; white-space: nowrap; }
+  .chart__axis { font-size: 10.5px; white-space: nowrap; }
+  .chart__axis > :nth-child(2) { display: none; }
+  .chips--bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 400px) {
+  .hero .js-next { display: none; }
+  .finder .js-ccy .flag, .chips--bar .flag { display: none; }
+  .finder .js-ccy { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .finder .js-ccy button { padding: 6px 4px; justify-content: center; }
+  .finder__total b { font-size: 18px; }
+  #b-list .ava { display: none; }
+  .list__head, .row { gap: 8px; padding: 0 10px; }
+}
+@media (max-width: 600px) { .row { min-height: 52px; padding-top: 8px; padding-bottom: 8px; } }
+@media (max-width: 360px) { .finder__total { white-space: nowrap; } .finder__total b { font-size: 16px; } .finder__total span { font-size: 12px; } }
+@media (max-width: 600px) {
+  .top__in { height: 56px; gap: 10px; }
+  .top .tg { margin-left: auto; }
+  .marquee li { padding: 5px 14px; font-size: 12px; }
+}

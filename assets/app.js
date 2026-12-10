@@ -196,7 +196,7 @@
           
           '<span class="alt__bar" aria-hidden="true"><span></span></span></span>' +
         '<span class="alt__rate">' + spaced(rate(k)) + '</span>' +
-        '<span class="alt__tag' + (tie ? ' alt__tag--tie' : '') + '">' + (tie ? esc(T.same_rate) : spaced(tr(word, { x: totFmt(d) }))) + '</span></li>';
+        '<span class="alt__tag' + (tie ? ' alt__tag--tie' : '') + '">' + (tie ? '<span class="alt__l">' + esc(T.same_rate) + '</span><span class="alt__s">=</span>' : '<span class="alt__l">' + spaced(tr(word, { x: totFmt(d) })) + '</span><span class="alt__s">' + ((S.mode === 'buy') === (S.unit !== 'uzs') ? '+' : '−') + spaced(totFmt(d)) + '</span>') + '</span></li>';
     }).join('');
   }
 
@@ -257,7 +257,7 @@
     var more = $('b-more');
     more.hidden = !!q || rows.length <= LIMIT;
     more.textContent = S.all ? T.show_less : tr(T.show_all, { n: rows.length });
-    $('b-sub').textContent = S.ccy + ' · ' + (S.mode === 'buy' ? T.want_buy : T.want_sell);
+    $('b-sub').textContent = S.ccy + ' · ' + (S.mode === 'buy' ? T.want_buy : T.want_sell) + (SRC_TIME ? ' · ' + tr(T.upd_at, { t: SRC_TIME }) : '');
   }
 
   function render() {
