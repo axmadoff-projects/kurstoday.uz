@@ -1021,3 +1021,11 @@ span.gap { display: inline-block; width: .25em; }
   .top .tg { margin-left: auto; }
   .marquee li { padding: 5px 14px; font-size: 12px; }
 }
+/* currency chips: one row whatever the number of currencies */
+@media (max-width: 600px) {
+  .finder .js-ccy, .chips--bar { display: grid !important; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; gap: 4px; }
+  .finder .js-ccy button, .chips--bar button { padding: 7px 2px; justify-content: center; font-size: 13px; min-width: 0; }
+  .finder .js-ccy .flag, .chips--bar .flag { display: none; }
+  #map .block__sub { display: none; }
+  #map .locate { padding: 8px 12px; font-size: 13px; }
+}
