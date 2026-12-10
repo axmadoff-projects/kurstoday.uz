@@ -91,6 +91,7 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= $view->e($view->meta('title')) ?></title>
 <meta name="description" content="<?= $view->e($view->meta('description')) ?>">
+<meta name="google-site-verification" content="gsWF2zDxVTYtWdICdcXZ5HaumfnlNgP7dCVwsandZ60">
 <link rel="canonical" href="<?= $site . $view->url($view->lang) ?>">
 <link rel="alternate" hreflang="uz" href="<?= $site . $view->url('uz') ?>">
 <link rel="alternate" hreflang="ru" href="<?= $site . $view->url('ru') ?>">
