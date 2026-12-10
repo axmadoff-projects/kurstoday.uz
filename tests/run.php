@@ -8,6 +8,7 @@ require __DIR__ . '/../app/Branches.php';
 require __DIR__ . '/../app/BankSites.php';
 require __DIR__ . '/../app/Site.php';
 require __DIR__ . '/../app/Stats.php';
+require __DIR__ . '/../app/Geo.php';
 
 $fail = 0;
 function check(bool $ok, string $msg): void { global $fail; echo ($ok ? "ok   " : "FAIL ") . $msg . "\n"; if (!$ok) $fail++; }
@@ -104,6 +105,18 @@ check($day['pv'] === 2 && $day['uv'] === 1 && $day['ev']['route'] === 3 && $day[
 check(!str_contains((string) file_get_contents("$sd/2026-12-10.json"), '1.1.1.1'), 'stats: no IP stored');
 check(Stats::isBot('Googlebot/2.1') && !Stats::isBot('Mozilla/5.0 (iPhone)'), 'stats: bots skipped');
 array_map('unlink', glob("$sd/*")); rmdir($sd);
+
+$gd = sys_get_temp_dir() . '/kt-geo-' . getmypid();
+@mkdir($gd);
+$gz = gzopen("$gd/in.csv.gz", 'wb');
+for ($i = 1; $i < 224; $i++) { gzwrite($gz, "$i.0.0.0,$i.255.255.255," . ($i === 95 ? 'UZ' : 'US') . "\n"); }
+for ($i = 0; $i < 1000; $i++) { gzwrite($gz, sprintf("2001:%x::,2001:%x:ffff::,%s\n", $i, $i, $i === 7 ? 'DE' : 'ZZ')); }
+gzclose($gz);
+$geo = new Geo($gd);
+$geo->build("$gd/in.csv.gz");
+check($geo->country('95.46.1.2') === 'UZ' && $geo->country('96.0.0.1') === 'US' && $geo->country('2001:7::5') === 'DE' && $geo->country('2001:8::1') === '' && $geo->country('x') === '', 'geo: v4/v6 lookup, ZZ = unknown');
+array_map('unlink', glob("$gd/*")); rmdir($gd);
+check(Stats::agent('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Version/17.0 Mobile/15E148 Safari/604.1') === 'Safari 17 · iOS · телефон', 'agent: iPhone Safari');
 
 echo $fail ? "\n$fail failed\n" : "\nall passed\n";
 exit($fail ? 1 : 0);

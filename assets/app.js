@@ -4,12 +4,27 @@
   if (!navigator.sendBeacon || /bot|headless/i.test(navigator.userAgent)) return;
   var q = [], timer = 0;
   var path = location.pathname.replace(/index\.php$/, '') || '/';
+  // Visit id for this tab (grouping clicks into one visit) and how many visits this browser has made.
+  var sid = '', visitNo = 1;
+  try {
+    sid = sessionStorage.getItem('kt_sid') || '';
+    if (!sid) {
+      sid = Math.random().toString(36).slice(2, 12);
+      sessionStorage.setItem('kt_sid', sid);
+      visitNo = (+localStorage.getItem('kt_visits') || 0) + 1;
+      localStorage.setItem('kt_visits', visitNo);
+    } else visitNo = +localStorage.getItem('kt_visits') || 1;
+  } catch (e) {}
   function send(view) {
     if (!view && !q.length) return;
     var ref = '';
     try { ref = document.referrer ? new URL(document.referrer).hostname : ''; } catch (e) {}
     var body = { v: view ? 1 : 0, p: path, l: document.documentElement.lang === 'ru' ? 'ru' : 'uz',
-      d: matchMedia('(max-width: 760px)').matches ? 'm' : 'd', r: view ? ref : '', e: q.splice(0, 40) };
+      d: matchMedia('(max-width: 760px)').matches ? 'm' : 'd', r: view ? ref : '', e: q.splice(0, 40), s: sid };
+    if (view) {
+      body.ru = document.referrer.slice(0, 300); body.u = location.search.slice(1, 400);
+      body.n = visitNo; body.sc = screen.width + 'x' + screen.height;
+    }
     navigator.sendBeacon('/api/track.php', new Blob([JSON.stringify(body)], { type: 'application/json' }));
   }
   function track(name) {

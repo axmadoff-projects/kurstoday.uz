@@ -27,6 +27,7 @@ $auth->start();
 
 const PAGES = [
     'dash'     => 'Обзор',
+    'visits'   => 'Посетители',
     'rates'    => 'Курсы вручную',
     'blocks'   => 'Блоки сайта',
     'settings' => 'Настройки',
@@ -185,6 +186,7 @@ $csrf = $auth->csrf();
 ob_start();
 match ($page) {
     'dash'     => pageDash(new Stats($storage . '/stats'), $names),
+    'visits'   => pageVisits(new Stats($storage . '/stats'), $names, is_file($storage . '/geo/v4.bin')),
     'rates'    => pageRates($raw, $ov, $names, $csrf),
     'blocks'   => pageBlocks($settings, $csrf),
     'settings' => pageSettings($settings, $csrf),
@@ -249,6 +251,7 @@ function icon(string $id): string
 {
     $p = [
         'dash'     => '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM14 4v4h6V4zM4 20h6v-4H4z"/>',
+        'visits'   => '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 0 1 0 7M21 20c0-2.6-1.6-4.8-4-5.6"/>',
         'rates'    => '<path d="M5 9h12l-3-3M19 15H7l3 3"/>',
         'blocks'   => '<path d="M4 5h16M4 12h16M4 19h10"/>',
         'settings' => '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
@@ -363,11 +366,141 @@ function pageDash(Stats $stats, array $names): void
       <section class="card"><div class="card__h"><h2>Валюты</h2></div><?= bars($pick($ev, 'currency')) ?>
         <?php $m = $pick($ev, 'mode'); if ($m): ?><p class="split">Купить <b><?= n($m['buy'] ?? 0) ?></b> · Продать <b><?= n($m['sell'] ?? 0) ?></b></p><?php endif; ?></section>
       <section class="card"><div class="card__h"><h2>Страницы</h2></div><?= bars(Stats::sum($days, 'pages', 10)) ?></section>
-      <section class="card"><div class="card__h"><h2>Откуда приходят</h2></div><?= bars(Stats::sum($days, 'ref', 10), 'Прямые заходы и поиск без источника') ?></section>
+      <section class="card"><div class="card__h"><h2>Откуда приходят</h2><a class="more-l" href="?p=visits">подробно →</a></div><?= bars(Stats::sum($days, 'ref', 10), 'Прямые заходы и поиск без источника') ?></section>
+      <section class="card"><div class="card__h"><h2>Страны</h2><a class="more-l" href="?p=visits">подробно →</a></div>
+        <?php $cs = []; foreach (Stats::sum($days, 'cc', 10) as $c => $v) { $cs[countryName($c)] = $v; } ?><?= bars($cs, 'Страны появятся после первого обновления базы IP') ?></section>
       <section class="card"><div class="card__h"><h2>Язык и устройства</h2></div>
         <?php $lg = Stats::sum($days, 'lang'); $dv = Stats::sum($days, 'dev'); ?>
         <?= bars(['Узбекский' => $lg['uz'] ?? 0, 'Русский' => $lg['ru'] ?? 0, 'Телефон' => $dv['mobile'] ?? 0, 'Компьютер' => $dv['desktop'] ?? 0]) ?></section>
     </div>
+    <?php
+}
+
+function countryName(string $cc): string
+{
+    if ($cc === '' || $cc === '??') {
+        return 'Не определена';
+    }
+    $name = class_exists('Locale') ? (string) Locale::getDisplayRegion('-' . $cc, 'ru') : '';
+    return ($name !== '' && $name !== $cc ? $name : $cc);
+}
+
+/** Where a visit came from: campaign tag first, then the referring site. */
+function sourceOf(array $s): string
+{
+    parse_str($s['utm'], $u);
+    if (!empty($u['utm_source'])) {
+        return 'Метка: ' . $u['utm_source'];
+    }
+    $host = $s['ref'] !== '' ? (string) parse_url($s['ref'], PHP_URL_HOST) : '';
+    $host = preg_replace('~^(www\.|m\.|l\.|lm\.)~', '', strtolower($host));
+    return match (true) {
+        $host === '' => 'Прямой заход',
+        $host === 'kurstoday.uz' => 'Внутренний переход',
+        (bool) preg_match('~(^|\.)google\.~', $host) => 'Google (поиск)',
+        (bool) preg_match('~(^|\.)(yandex|ya)\.~', $host) => 'Яндекс (поиск)',
+        (bool) preg_match('~(^|\.)bing\.~', $host) => 'Bing (поиск)',
+        (bool) preg_match('~^(t\.me|telegram\.(me|org)|web\.telegram\.org)$~', $host) => 'Telegram',
+        str_contains($host, 'instagram') => 'Instagram',
+        str_contains($host, 'facebook') => 'Facebook',
+        default => $host,
+    };
+}
+
+function dur(int $sec): string
+{
+    return $sec < 60 ? $sec . ' сек' : intdiv($sec, 60) . ' мин ' . ($sec % 60 ? ($sec % 60) . ' сек' : '');
+}
+
+function pageVisits(Stats $stats, array $names, bool $geoReady): void
+{
+    $day = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['d'] ?? '') ? $_GET['d'] : date('Y-m-d');
+    $all = $stats->sessions($day);
+    $fCc = (string) ($_GET['cc'] ?? '');
+    $fSrc = (string) ($_GET['src'] ?? '');
+    $fIp = trim((string) ($_GET['ip'] ?? ''));
+    $countries = $sources = $entries = [];
+    foreach ($all as $s) {
+        $countries[$s['cc'] ?: '??'] = ($countries[$s['cc'] ?: '??'] ?? 0) + 1;
+        $src = sourceOf($s);
+        $sources[$src] = ($sources[$src] ?? 0) + 1;
+        $entry = $s['steps'][0]['pv'] ?? '';
+        if ($entry !== '') {
+            $entries[$entry] = ($entries[$entry] ?? 0) + 1;
+        }
+    }
+    arsort($countries); arsort($sources); arsort($entries);
+    $list = array_values(array_filter($all, fn($s) => ($fCc === '' || ($s['cc'] ?: '??') === $fCc)
+        && ($fSrc === '' || sourceOf($s) === $fSrc) && ($fIp === '' || str_contains($s['ip'], $fIp))));
+    $page = max(1, (int) ($_GET['pg'] ?? 1));
+    $per = 50;
+    $pages = max(1, (int) ceil(count($list) / $per));
+    $shown = array_slice($list, ($page - 1) * $per, $per);
+    $ips = count(array_unique(array_column($all, 'ip')));
+    $returning = count(array_filter($all, fn($s) => $s['n'] > 1));
+    $actions = array_sum(array_map(fn($s) => count(array_filter($s['steps'], fn($x) => isset($x['ev']))), $all));
+    $q = fn(array $over) => '?' . http_build_query(array_filter(array_merge(['p' => 'visits', 'd' => $day, 'cc' => $fCc, 'src' => $fSrc, 'ip' => $fIp], $over), fn($v) => $v !== '' && $v !== null));
+    $prev = date('Y-m-d', strtotime($day . ' -1 day'));
+    $next = date('Y-m-d', strtotime($day . ' +1 day'));
+    ?>
+    <header class="head">
+      <div><h1>Посетители</h1><p class="muted">Каждый визит: IP, страна, откуда пришёл, устройство и что делал на сайте. Хранится <?= Stats::LOG_DAYS ?> дней.</p></div>
+      <form class="dnav" method="get"><input type="hidden" name="p" value="visits">
+        <a class="ib" href="<?= h($q(['d' => $prev, 'pg' => null])) ?>" aria-label="Предыдущий день">‹</a>
+        <input class="in" type="date" name="d" value="<?= h($day) ?>" max="<?= date('Y-m-d') ?>" onchange="this.form.submit()">
+        <?php if ($day < date('Y-m-d')): ?><a class="ib" href="<?= h($q(['d' => $next, 'pg' => null])) ?>" aria-label="Следующий день">›</a><?php endif; ?>
+      </form>
+    </header>
+    <?php if (!$geoReady): ?><p class="note">База стран по IP загрузится на сервере при ближайшем обновлении курсов (в :00 или :30), после этого появятся страны новых визитов.</p><?php endif; ?>
+    <section class="kpis">
+      <div class="kpi"><span>Визиты</span><b><?= n(count($all)) ?></b><em><?= date('d.m.Y', strtotime($day)) ?></em></div>
+      <div class="kpi"><span>Уникальные IP</span><b><?= n($ips) ?></b></div>
+      <div class="kpi"><span>Повторные визиты</span><b><?= n($returning) ?></b><em><?= count($all) ? n($returning / count($all) * 100) . '% от всех' : '' ?></em></div>
+      <div class="kpi"><span>Действий за визит</span><b><?= count($all) ? n($actions / count($all), 1) : '—' ?></b></div>
+      <div class="kpi"><span>Стран</span><b><?= n(count(array_diff(array_keys($countries), ['??']))) ?></b></div>
+    </section>
+    <div class="grid">
+      <section class="card"><div class="card__h"><h2>Страны</h2></div><?php $c2 = []; foreach (array_slice($countries, 0, 8, true) as $c => $v) { $c2[countryName($c)] = $v; } echo bars($c2); ?></section>
+      <section class="card"><div class="card__h"><h2>Источники</h2></div><?= bars(array_slice($sources, 0, 8, true)) ?></section>
+      <section class="card"><div class="card__h"><h2>Страницы входа</h2></div><?= bars(array_slice($entries, 0, 8, true)) ?></section>
+    </div>
+    <form class="filters" method="get">
+      <input type="hidden" name="p" value="visits"><input type="hidden" name="d" value="<?= h($day) ?>">
+      <select class="in" name="cc"><option value="">Все страны</option><?php foreach ($countries as $c => $v): ?><option value="<?= h($c) ?>"<?= $c === $fCc ? ' selected' : '' ?>><?= h(countryName($c)) ?> (<?= $v ?>)</option><?php endforeach; ?></select>
+      <select class="in" name="src"><option value="">Все источники</option><?php foreach ($sources as $c => $v): ?><option value="<?= h($c) ?>"<?= $c === $fSrc ? ' selected' : '' ?>><?= h($c) ?> (<?= $v ?>)</option><?php endforeach; ?></select>
+      <input class="in" name="ip" value="<?= h($fIp) ?>" placeholder="IP-адрес">
+      <button class="btn btn--sm">Показать</button>
+      <?php if ($fCc . $fSrc . $fIp !== ''): ?><a href="?p=visits&d=<?= h($day) ?>">сбросить</a><?php endif; ?>
+      <span class="muted"><?= n(count($list)) ?> из <?= n(count($all)) ?></span>
+    </form>
+    <section class="card card--flush">
+      <?php if (!$shown): ?><p class="empty pad">За этот день визитов нет.</p><?php endif; ?>
+      <div class="visits">
+      <?php foreach ($shown as $s): $pv = count(array_filter($s['steps'], fn($x) => isset($x['pv']))); $ev = count($s['steps']) - $pv; ?>
+        <details class="visit">
+          <summary>
+            <span class="v-time"><b><?= date('H:i', $s['start']) ?></b><small><?= $s['end'] > $s['start'] ? dur($s['end'] - $s['start']) : 'одна страница' ?></small></span>
+            <span class="v-who"><b><?= h($s['ip'] ?: '—') ?></b><small><span class="cc"><?= h($s['cc'] ?: '··') ?></span><?= h(countryName($s['cc'])) ?></small></span>
+            <span class="v-src"><b><?= h(sourceOf($s)) ?></b><small title="<?= h($s['ref']) ?>"><?= h($s['ref'] !== '' ? mb_strimwidth($s['ref'], 0, 60, '…') : ($s['utm'] !== '' ? $s['utm'] : 'без источника')) ?></small></span>
+            <span class="v-dev"><b><?= h($s['ua'] ?: '—') ?></b><small><?= h($s['sc']) ?><?= $s['lang'] ? ' · ' . ($s['lang'] === 'ru' ? 'рус' : 'узб') : '' ?></small></span>
+            <span class="v-n"><span class="tag <?= $s['n'] > 1 ? 'tag--site' : '' ?>"><?= $s['n'] > 1 ? $s['n'] . '-й визит' : 'новый' ?></span><small><?= $pv ?> стр. · <?= $ev ?> действ.</small></span>
+          </summary>
+          <div class="v-body">
+            <p><b>Устройство:</b> <?= h($s['ua'] ?: '—') ?><?= $s['sc'] ? ', экран ' . h($s['sc']) : '' ?></p>
+            <?php if ($s['utm'] !== ''): ?><p><b>Метки:</b> <?= h(urldecode($s['utm'])) ?></p><?php endif; ?>
+            <?php if ($s['ref'] !== ''): ?><p><b>Пришёл с:</b> <span class="url"><?= h($s['ref']) ?></span></p><?php endif; ?>
+            <ol class="tl">
+              <?php foreach ($s['steps'] as $st): ?>
+              <li class="<?= isset($st['pv']) ? 'is-pv' : '' ?>"><time><?= date('H:i:s', $st['t']) ?></time><?= isset($st['pv']) ? 'Открыл страницу <b>' . h($st['pv']) . '</b>' : h(evLabel($st['ev'], $names)) ?></li>
+              <?php endforeach; ?>
+            </ol>
+          </div>
+        </details>
+      <?php endforeach; ?>
+      </div>
+      <?php if ($pages > 1): ?><nav class="pager"><?php for ($i = 1; $i <= $pages; $i++): ?><a href="<?= h($q(['pg' => $i])) ?>"<?= $i === $page ? ' aria-current="page"' : '' ?>><?= $i ?></a><?php endfor; ?></nav><?php endif; ?>
+    </section>
+    <p class="muted small">Страна по IP: <a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a>.</p>
     <?php
 }
 
@@ -668,6 +801,42 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--blue); }
 .login__box input { font: inherit; padding: 11px 12px; border: 1px solid #d5deee; border-radius: 10px; }
 .login__box input:focus { outline: 0; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(22,82,240,.14); }
 .login__box code { background: #f4f7fc; border-radius: 8px; padding: 10px; font-size: 13px; }
+
+.more-l { font-size: 12.5px; font-weight: 700; color: var(--blue); text-decoration: none; }
+.dnav { display: flex; align-items: center; gap: 6px; }
+.dnav .in { width: 160px; }
+.ib { width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; background: #fff; text-decoration: none; font-size: 20px; font-weight: 700; }
+.ib:hover { border-color: var(--blue); color: var(--blue); }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.filters .in { width: auto; min-width: 150px; }
+.filters a { color: var(--blue); font-weight: 700; }
+.btn--sm { padding: 8px 16px; box-shadow: none; }
+.pad { padding: 18px 20px; }
+.small { font-size: 12px; margin-top: 10px; }
+.visit { border-bottom: 1px solid #eef2f8; }
+.visit summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 90px 170px minmax(0, 1.3fr) minmax(0, 1.2fr) 130px 14px; gap: 14px; align-items: center; padding: 12px 20px; transition: background .15s; }
+.visit summary::-webkit-details-marker { display: none; }
+.visit summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid #9aa6bd; border-bottom: 2px solid #9aa6bd; transform: rotate(45deg); transition: transform .2s; justify-self: end; }
+.visit[open] summary::after { transform: rotate(-135deg); }
+.visit summary:hover { background: #f8faff; }
+.visit[open] summary { background: #f3f7ff; }
+.visit summary > span { display: flex; flex-direction: column; min-width: 0; }
+.visit summary b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.visit summary small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v-n { align-items: flex-start; gap: 3px; }
+.cc { display: inline-block; font-size: 10px; font-weight: 800; background: var(--ink); color: #fff; border-radius: 4px; padding: 0 4px; margin-right: 5px; letter-spacing: .04em; }
+.v-body { padding: 4px 20px 18px 124px; animation: in .3s both; }
+.v-body p { margin: 6px 0; font-size: 13px; }
+.url { word-break: break-all; color: var(--blue); }
+.tl { list-style: none; margin: 10px 0 0; padding: 0 0 0 14px; border-left: 2px solid #e3e9f4; }
+.tl li { position: relative; padding: 4px 0 4px 10px; font-size: 13px; }
+.tl li::before { content: ""; position: absolute; left: -20px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: #b8ccff; }
+.tl li.is-pv::before { background: var(--blue); }
+.tl time { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 10px; }
+.pager { display: flex; gap: 4px; flex-wrap: wrap; padding: 14px 20px; }
+.pager a { min-width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; border: 1px solid var(--line); text-decoration: none; font-weight: 700; }
+.pager a[aria-current] { background: var(--ink); color: #fff; border-color: var(--ink); }
+@media (max-width: 1100px) { .visit summary { grid-template-columns: 70px minmax(0, 1fr) minmax(0, 1fr) 14px; } .v-dev, .v-n { display: none !important; } .v-body { padding-left: 20px; } }
 @media (max-width: 860px) {
   body { grid-template-columns: 1fr; }
   .side { position: sticky; z-index: 5; height: auto; flex-direction: row; align-items: center; padding: 10px; gap: 8px; overflow-x: auto; }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 // Receives page views and clicks from assets/app.js (navigator.sendBeacon) and adds them to daily counters.
 date_default_timezone_set('Asia/Tashkent');
 require __DIR__ . '/../app/Stats.php';
+require __DIR__ . '/../app/Geo.php';
 $config = require __DIR__ . '/../app/config.php';
 
 header('Cache-Control: no-store');
@@ -43,7 +44,30 @@ if (!($in['v'] ?? false) && !$events) {
     exit;
 }
 
-(new Stats($config['storage'] . '/stats'))->record(
-    (string) ($_SERVER['REMOTE_ADDR'] ?? ''), $ua, (bool) ($in['v'] ?? false), $path, $lang, $device, $ref, $events
-);
+$ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+$view = (bool) ($in['v'] ?? false);
+$cc = (new Geo($config['storage'] . '/geo'))->country($ip);
+$stats = new Stats($config['storage'] . '/stats');
+$stats->record($ip, $ua, $view, $path, $lang, $device, $ref, $events, null, $cc);
+
+// Detailed log for the admin "Visitors" page (kept 30 days).
+$str = fn($k, $re, $max) => is_string($in[$k] ?? null) && preg_match($re, $in[$k]) ? mb_substr($in[$k], 0, $max) : '';
+$row = ['k' => $view ? 'pv' : 'ev', 's' => $str('s', '~^[a-z0-9]{6,20}$~', 20), 'ip' => $ip, 'cc' => $cc];
+if ($view) {
+    // Full referrer URL and campaign tags (utm_*, click ids) from the landing address.
+    $refUrl = $str('ru', '~^https?://[^\s<>"]+$~', 300);
+    $utm = [];
+    parse_str($str('u', '~^[^\s<>"]*$~', 400), $q);
+    foreach ($q as $k => $v) {
+        if (is_string($v) && preg_match('~^(utm_[a-z]+|gclid|yclid|fbclid|ref|from)$~', (string) $k)) {
+            $utm[$k] = mb_substr($v, 0, 60);
+        }
+    }
+    $row += ['p' => $path, 'lang' => $lang, 'ref' => $refUrl, 'utm' => $utm ? http_build_query($utm) : '',
+        'ua' => Stats::agent($ua), 'sc' => $str('sc', '~^\d{2,5}x\d{2,5}$~', 11), 'n' => max(1, min(9999, (int) ($in['n'] ?? 1)))];
+}
+if ($events) {
+    $row['e'] = $events;
+}
+$stats->log($row);
 http_response_code(204);

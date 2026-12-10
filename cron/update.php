@@ -17,6 +17,7 @@ require __DIR__ . '/../app/Sources.php';
 require __DIR__ . '/../app/Store.php';
 require __DIR__ . '/../app/Branches.php';
 require __DIR__ . '/../app/BankSites.php';
+require __DIR__ . '/../app/Geo.php';
 $config = require __DIR__ . '/../app/config.php';
 
 $store = new Store($config['storage']);
@@ -130,6 +131,19 @@ if ($forceBranches || !is_file($branchFile) || filemtime($branchFile) < time() -
         // Retry later, not every run: in 1 hour while we have no branches at all, else in 6 hours.
         $empty = empty(($store->load('branches') ?? [])['items']);
         touch($branchFile, time() - $config['branches_max_age'] + ($empty ? 3600 : 6 * 3600));
+    }
+}
+
+// IP -> country database for the admin visitor log: refreshed monthly, a failed try is retried after 6 hours.
+$geo = new Geo($config['storage'] . '/geo');
+$geoTry = $config['storage'] . '/geo/.tried';
+if ($geo->isStale() && (!is_file($geoTry) || time() - filemtime($geoTry) > 6 * 3600)) {
+    @mkdir(dirname($geoTry), 0775, true);
+    @touch($geoTry);
+    try {
+        echo "[$now] geo: " . $geo->update($config['user_agent']) . " ranges\n";
+    } catch (Throwable $e) {
+        $data['errors'][] = 'geo: ' . $e->getMessage();
     }
 }
 
