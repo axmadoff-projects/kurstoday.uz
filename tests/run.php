@@ -6,6 +6,8 @@ require __DIR__ . '/../app/Store.php';
 require __DIR__ . '/../app/View.php';
 require __DIR__ . '/../app/Branches.php';
 require __DIR__ . '/../app/BankSites.php';
+require __DIR__ . '/../app/Site.php';
+require __DIR__ . '/../app/Stats.php';
 
 $fail = 0;
 function check(bool $ok, string $msg): void { global $fail; echo ($ok ? "ok   " : "FAIL ") . $msg . "\n"; if (!$ok) $fail++; }
@@ -80,6 +82,28 @@ check(BankSites::check(12200, 12100, 12101.96) === null && BankSites::check(1210
 $m = BankSites::merge(['USD' => ['nbu' => ['name' => 'НБУ', 'buy' => 1.0, 'sell' => 2.0], 'x' => ['name' => 'X', 'buy' => 3.0, 'sell' => 4.0]]],
     ['nbu' => ['USD' => ['buy' => 12090.0, 'sell' => 12170.0]], 'trastbank' => ['USD' => ['buy' => 12070.0, 'sell' => 12170.0]]]);
 check($m['USD']['nbu']['sell'] === 12170.0 && $m['USD']['nbu']['name'] === 'НБУ' && $m['USD']['x']['sell'] === 4.0 && $m['USD']['trastbank']['name'] === 'Trastbank', 'site merge: replaces, keeps others, adds missing banks');
+
+// ---------- admin: overrides, blocks, stats ----------
+$d = ['banks' => ['USD' => ['a' => ['name' => 'A', 'buy' => 100, 'sell' => 110], 'b' => ['name' => 'B', 'buy' => 101, 'sell' => 111]]]];
+$o = Site::applyOverrides($d, ['rates' => ['USD' => ['a' => ['sell' => 105, 'until' => 0, 'at' => 1]]], 'hidden' => ['b']]);
+check($o['banks']['USD']['a']['sell'] === 105.0 && $o['banks']['USD']['a']['buy'] === 100 && $o['banks']['USD']['a']['src'] === 'manual' && !isset($o['banks']['USD']['b']), 'override: manual sell kept buy, hidden bank removed');
+$o = Site::applyOverrides($d, ['rates' => ['USD' => ['a' => ['sell' => 105, 'until' => 50]]]], 100);
+check($o['banks']['USD']['a']['sell'] === 110, 'override: expired by time');
+$o = Site::applyOverrides($d, ['rates' => ['USD' => ['a' => ['sell' => 105, 'base' => [100.0, 110.0]], 'b' => ['sell' => 105, 'base' => [101, 112]]]]]);
+check($o['banks']['USD']['a']['sell'] === 105.0 && $o['banks']['USD']['b']['sell'] === 111, 'override: lasts until the source rate changes');
+$bl = Site::normaliseBlocks([['id' => 'cbu', 'on' => false], ['id' => 'x'], ['id' => 'banks', 'on' => true], ['id' => 'cbu']]);
+check(array_column($bl, 'id') === ['cbu', 'banks', 'map', 'spread'] && $bl[0]['on'] === false, 'blocks: unknown/duplicate dropped, missing appended');
+check(Site::visibleBlocks(['blocks' => $bl]) === ['banks', 'map', 'spread'], 'blocks: hidden ones skipped');
+$sd = sys_get_temp_dir() . '/kt-stats-' . getmypid();
+$st = new Stats($sd);
+$st->record('1.1.1.1', 'UA', true, '/', 'uz', 'mobile', 'google.com', ['route'], strtotime('2026-12-10 12:00'));
+$st->record('1.1.1.1', 'UA', true, '/ru/', 'ru', 'mobile', '', ['route', 'feedback:yes'], strtotime('2026-12-10 12:05'));
+$st->record('2.2.2.2', 'UA', false, '/', 'uz', 'desktop', '', ['route'], strtotime('2026-12-10 12:06'));
+$day = $st->day('2026-12-10');
+check($day['pv'] === 2 && $day['uv'] === 1 && $day['ev']['route'] === 3 && $day['ref'] === ['google.com' => 1] && !isset($day['dev']['desktop']), 'stats: views, one visitor, clicks');
+check(!str_contains((string) file_get_contents("$sd/2026-12-10.json"), '1.1.1.1'), 'stats: no IP stored');
+check(Stats::isBot('Googlebot/2.1') && !Stats::isBot('Mozilla/5.0 (iPhone)'), 'stats: bots skipped');
+array_map('unlink', glob("$sd/*")); rmdir($sd);
 
 echo $fail ? "\n$fail failed\n" : "\nall passed\n";
 exit($fail ? 1 : 0);

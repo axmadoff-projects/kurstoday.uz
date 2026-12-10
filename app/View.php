@@ -121,7 +121,7 @@ final class View
             if ($ref && (($sell !== null && $sell < $ref * (1 - $tol)) || ($buy !== null && $buy > $ref * (1 + $tol)))) {
                 continue;
             }
-            $out[] = ['slug' => (string) $slug, 'name' => (string) $b['name'], 'buy' => $buy, 'sell' => $sell, 'site' => ($b['src'] ?? '') === 'site'];
+            $out[] = ['slug' => (string) $slug, 'name' => (string) $b['name'], 'buy' => $buy, 'sell' => $sell, 'site' => in_array($b['src'] ?? '', ['site', 'manual'], true)];
         }
         return $out;
     }

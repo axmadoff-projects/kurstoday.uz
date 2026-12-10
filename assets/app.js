@@ -1,3 +1,53 @@
+// ---------- anonymous usage stats: one page view + batched clicks to /api/track.php ----------
+(function () {
+  'use strict';
+  if (!navigator.sendBeacon || /bot|headless/i.test(navigator.userAgent)) return;
+  var q = [], timer = 0;
+  var path = location.pathname.replace(/index\.php$/, '') || '/';
+  function send(view) {
+    if (!view && !q.length) return;
+    var ref = '';
+    try { ref = document.referrer ? new URL(document.referrer).hostname : ''; } catch (e) {}
+    var body = { v: view ? 1 : 0, p: path, l: document.documentElement.lang === 'ru' ? 'ru' : 'uz',
+      d: matchMedia('(max-width: 760px)').matches ? 'm' : 'd', r: view ? ref : '', e: q.splice(0, 40) };
+    navigator.sendBeacon('/api/track.php', new Blob([JSON.stringify(body)], { type: 'application/json' }));
+  }
+  function track(name) {
+    q.push(String(name).slice(0, 60));
+    clearTimeout(timer); timer = setTimeout(function () { send(false); }, 4000);
+  }
+  window.ktTrack = track;
+  send(true);
+  addEventListener('pagehide', function () { send(false); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') send(false); });
+
+  // What a click on an element means, most specific first.
+  var RULES = [
+    ['[data-track]', function (el) { return el.dataset.track; }],
+    ['[data-fb]', function (el) { return 'feedback:' + el.dataset.fb; }],
+    ['#b-list .row[data-slug]', function (el) { return el.classList.contains('is-open') ? null : 'bank_open:' + el.dataset.slug; }],
+    ['.js-mode [data-mode]', function (el) { return 'mode:' + el.dataset.mode; }],
+    ['.js-ccy [data-ccy]', function (el) { return 'currency:' + el.dataset.ccy; }],
+    ['.js-unit [data-unit]', function (el) { return 'unit:' + el.dataset.unit; }],
+    ['#f-quick button', function () { return 'quick_amount'; }],
+    ['#ai-tabs [data-tab]', function (el) { return 'analytics_tab:' + el.dataset.tab; }],
+    ['.ccard[data-code]', function (el) { return 'cbu_card:' + el.dataset.code; }],
+    ['.nav a, .foot a[href^="#"]', function (el) { return 'nav:' + el.getAttribute('href').replace('#', ''); }],
+    ['.lang a', function (el) { return 'lang:' + el.getAttribute('hreflang'); }],
+    ['#b-share', function () { return 'share_link'; }],
+    ['#b-more', function () { return 'show_all_banks'; }],
+    ['#m-locate', function () { return 'map_locate'; }],
+    ['.pills button', function (el) { return 'sort:' + (el.dataset.sort || ''); }],
+    ['.all summary', function () { return 'cbu_all'; }]
+  ];
+  document.addEventListener('click', function (e) {
+    for (var i = 0; i < RULES.length; i++) {
+      var el = e.target.closest && e.target.closest(RULES[i][0]);
+      if (el) { var n = RULES[i][1](el); if (n) track(n.replace(/[^A-Za-z0-9_:#.\-]/g, '_')); return; }
+    }
+  }, true);
+})();
+
 (function () {
   'use strict';
   var D = window.KURS || {};
@@ -989,6 +1039,23 @@
     el._v = 0; el.textContent = '0';
     countTo(el, to, function (v) { return to >= 100 ? fmt(Math.round(v), 0) : fmt(v, to % 1 ? 2 : 0); });
   });
+
+  // "Is it clear where to exchange?" asked once per browser; answers are counted in the admin panel.
+  var fb = $('fb');
+  if (fb) {
+    var answered = null;
+    try { answered = localStorage.getItem('kt_fb'); } catch (e) {}
+    if (!answered) fb.hidden = false;
+    fb.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-fb]'); if (!b) return;
+      try { localStorage.setItem('kt_fb', b.dataset.fb); } catch (e2) {}
+      fb.querySelector('.fb__btns').hidden = true;
+      fb.querySelector('.fb__q').hidden = true;
+      fb.querySelector('.fb__ok').hidden = false;
+      fb.classList.add('is-done');
+      setTimeout(function () { fb.classList.add('is-gone'); }, 4000);
+    });
+  }
 
   syncControls();
   render();

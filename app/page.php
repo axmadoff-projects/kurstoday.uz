@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/logo.php';
+require_once __DIR__ . '/Site.php';
 /** @var View $view */
 $t = $view->t;
 $cbu = $view->cbu();
@@ -14,6 +15,12 @@ $flag = fn(string $code, string $cls = 'flag') => isset($flagCodes[$code])
     ? '<img class="' . $cls . '" src="/assets/flags/' . $flagCodes[$code] . '.svg" alt="" width="20" height="14">' : '';
 $asset = fn(string $f) => '/assets/' . $f . '?v=' . filemtime(__DIR__ . '/../assets/' . $f);
 $initial = $view->banksBySell($first);
+$S = array_merge(Site::defaults(), $view->config['settings'] ?? []);
+$S['blocks'] = Site::normaliseBlocks($S['blocks']);
+$blocks = Site::visibleBlocks($S);
+$navKey = ['banks' => 'nav_banks', 'map' => 'map_title', 'cbu' => 'nav_cbu', 'spread' => 'nav_ai'];
+$B = [];
+$notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?? '')) : '';
 ?><!DOCTYPE html>
 <html lang="<?= $t['html_lang'] ?>">
 <head>
@@ -46,12 +53,10 @@ $initial = $view->banksBySell($first);
       <?= kt_logo() ?>
     </a>
     <nav class="nav" aria-label="Menu">
-      <a href="#banks"><?= $view->e($t['nav_banks']) ?></a>
-      <a href="#map"><?= $view->e($t['map_title']) ?></a>
-      <a href="#cbu"><?= $view->e($t['nav_cbu']) ?></a>
-      <a href="#spread"><?= $view->e($t['nav_ai']) ?></a>
+      <?php foreach ($blocks as $id): ?><a href="#<?= $id ?>"><?= $view->e($t[$navKey[$id]]) ?></a>
+      <?php endforeach; ?>
     </nav>
-    <?php $tg = (string) ($config['settings']['telegram_url'] ?? ''); ?>
+    <?php $tg = (string) ($S['telegram_url'] ?? ''); ?>
     <a class="tg" href="<?= $view->e($tg !== '' ? $tg : '#') ?>"<?= $tg !== '' ? ' target="_blank" rel="noopener"' : '' ?> data-track="telegram_header">
       <span class="tg__ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21.5 4.3 2.9 11.5c-1.3.5-1.2 1.2-.2 1.5l4.8 1.5 1.8 5.6c.2.6.4.8.9.8.4 0 .6-.2.9-.5l2.4-2.3 4.9 3.6c.9.5 1.5.2 1.8-.8l3.2-15c.3-1.3-.5-1.9-1.4-1.6Zm-3.4 3.2-8.7 7.9-.3 3.4-1.5-4.8 10-6.3c.5-.3.9-.1.5.2Z" fill="currentColor"/></svg></span>
       <span class="tg__t"><?= $view->e($t['tg_cta']) ?></span><span class="tg__s"><?= $view->e($t['tg_short']) ?></span></a>
@@ -60,7 +65,7 @@ $initial = $view->banksBySell($first);
       <a href="<?= $view->url('ru') ?>" <?= $view->lang === 'ru' ? 'aria-current="page"' : '' ?> hreflang="ru">Рус</a>
     </nav>
   </div>
-  <?php if ($cbu): ?>
+  <?php if ($cbu && !empty($S['marquee'])): ?>
   <div class="marquee" aria-label="<?= $view->e($t['cbu_title']) ?>">
     <div class="marquee__track">
       <?php for ($k = 0; $k < 2; $k++): ?>
@@ -76,6 +81,9 @@ $initial = $view->banksBySell($first);
   </div>
   <?php endif; ?>
 </header>
+<?php if ($notice !== ''): ?>
+<div class="site-note"><div class="wrap"><?= $view->e($notice) ?></div></div>
+<?php endif; ?>
 
 <main>
   <section class="hero">
@@ -137,6 +145,7 @@ $initial = $view->banksBySell($first);
     </div>
   </section>
 
+  <?php ob_start(); ?>
   <?php if ($ccys): ?>
   <section class="wrap block" id="banks" aria-labelledby="banks-h">
     <div class="block__head">
@@ -194,9 +203,16 @@ $initial = $view->banksBySell($first);
     </div>
     <p class="hint"><?= $view->e($t['hist_hint']) ?></p>
     <button type="button" class="more" id="b-more" hidden></button>
+    <?php if (!empty($S['feedback'])): ?>
+    <div class="fb" id="fb" hidden>
+      <span class="fb__q"><?= $view->e($t['fb_q']) ?></span>
+      <span class="fb__btns"><button type="button" data-fb="yes"><?= $view->e($t['fb_yes']) ?></button><button type="button" data-fb="no"><?= $view->e($t['fb_no']) ?></button></span>
+      <span class="fb__ok" hidden><?= $view->e($t['fb_thanks']) ?></span>
+    </div>
+    <?php endif; ?>
   </section>
   <?php endif; ?>
-
+  <?php $B['banks'] = ob_get_clean(); ob_start(); ?>
   <?php if ($ccys): ?>
   <section class="wrap block" id="map" aria-labelledby="map-h" hidden>
     <div class="block__head">
@@ -215,7 +231,7 @@ $initial = $view->banksBySell($first);
     </div>
   </section>
   <?php endif; ?>
-
+  <?php $B['map'] = ob_get_clean(); ob_start(); ?>
   <?php if ($cbu): ?>
   <section class="wrap block" id="cbu" aria-labelledby="cbu-h">
     <div class="block__head">
@@ -258,7 +274,9 @@ $initial = $view->banksBySell($first);
       </table>
     </details>
   </section>
-
+  <?php endif; ?>
+  <?php $B['cbu'] = ob_get_clean(); ob_start(); ?>
+  <?php if ($cbu): ?>
   <section class="band ai" id="spread" aria-labelledby="ai-h">
     <span class="ai__aurora" aria-hidden="true"></span>
     <div class="wrap ai__in">
@@ -328,6 +346,8 @@ $initial = $view->banksBySell($first);
     </div>
   </section>
   <?php endif; ?>
+  <?php $B['spread'] = ob_get_clean();
+  foreach ($blocks as $id) { echo $B[$id] ?? ''; } ?>
 </main>
 
 <footer class="foot">
@@ -346,10 +366,8 @@ $initial = $view->banksBySell($first);
     </nav>
     <nav class="foot__col" aria-label="<?= $view->e($t['foot_nav']) ?>">
       <b><?= $view->e($t['foot_nav']) ?></b>
-      <a href="#banks"><?= $view->e($t['nav_banks']) ?></a>
-      <a href="#map"><?= $view->e($t['map_title']) ?></a>
-      <a href="#cbu"><?= $view->e($t['nav_cbu']) ?></a>
-      <a href="#spread"><?= $view->e($t['nav_ai']) ?></a>
+      <?php foreach ($blocks as $id): ?><a href="#<?= $id ?>"><?= $view->e($t[$navKey[$id]]) ?></a>
+      <?php endforeach; ?>
       <a href="<?= $view->url($view->lang === 'ru' ? 'uz' : 'ru', $view->pageCcy) ?>"><?= $view->lang === 'ru' ? 'O‘zbekcha' : 'Русский' ?></a>
     </nav>
     <div class="foot__col foot__rates">
