@@ -56,7 +56,7 @@ final class Support
 
     // ---------- Telegram Bot API ----------
 
-    public function api(string $method, array $params = [], ?string $token = null): array
+    public function api(string $method, array $params = [], ?string $token = null, bool $retried = false): array
     {
         $token ??= $this->settings()['token'];
         if ($token === '') {
@@ -77,10 +77,167 @@ final class Support
         curl_close($ch);
         $r = is_string($body) ? json_decode($body, true) : null;
         if (!is_array($r) || empty($r['ok'])) {
+            // The group became a supergroup (happens when Topics are switched on): it has a new id. Follow it once.
+            $new = (int) ($r['parameters']['migrate_to_chat_id'] ?? 0);
+            if ($new && !$retried && isset($params['chat_id'])) {
+                $s = $this->settings();
+                if ((int) $params['chat_id'] === (int) $s['chat_id']) {
+                    $s['chat_id'] = $new;
+                    $this->saveSettings($s);
+                    $this->log('info', 'Группа стала супергруппой, новый ID сохранён автоматически');
+                }
+                $params['chat_id'] = $new;
+                return $this->api($method, $params, $token, true);
+            }
             // Never put the token into the message: the URL is not repeated here.
-            throw new RuntimeException('Telegram ' . $method . ': ' . (is_array($r) ? (string) ($r['description'] ?? 'error') : ($err ?: 'нет ответа')));
+            $msg = 'Telegram ' . $method . ': ' . (is_array($r) ? (string) ($r['description'] ?? 'error') : ($err ?: 'нет ответа'));
+            $this->log('error', $msg . self::hint($msg));
+            throw new RuntimeException($msg);
         }
         return is_array($r['result'] ?? null) ? $r['result'] : ['value' => $r['result'] ?? null];
+    }
+
+    /** A plain-language fix for common Telegram errors. */
+    public static function hint(string $error): string
+    {
+        $e = strtolower($error);
+        return match (true) {
+            str_contains($e, 'not enough rights') && str_contains($e, 'topic') => ' → Сделайте бота администратором группы с правом «Управление темами».',
+            str_contains($e, 'not enough rights') => ' → Сделайте бота администратором группы (права: отправка сообщений, управление темами).',
+            str_contains($e, 'chat not found') => ' → Бот не состоит в группе: добавьте его снова и отправьте /bind с новым кодом («Сменить группу»).',
+            str_contains($e, 'bot was kicked') || str_contains($e, 'not a member') => ' → Бота удалили из группы: добавьте его снова администратором.',
+            str_contains($e, 'chat is not a forum') || str_contains($e, 'topic') && str_contains($e, 'not') => ' → В группе выключены «Темы»: включите их в настройках группы.',
+            str_contains($e, 'unauthorized') => ' → Токен неверный или отозван: вставьте новый токен от @BotFather.',
+            str_contains($e, 'too many requests') => ' → Telegram просит подождать: повторится автоматически.',
+            default => '',
+        };
+    }
+
+    // ---------- log ----------
+
+    public function log(string $level, string $text): void
+    {
+        if (!is_dir($this->dir)) {
+            @mkdir($this->dir, 0775, true);
+        }
+        $f = $this->dir . '/log.jsonl';
+        if (is_file($f) && filesize($f) > 512 * 1024) {
+            $lines = file($f, FILE_IGNORE_NEW_LINES) ?: [];
+            file_put_contents($f, implode("\n", array_slice($lines, -1000)) . "\n", LOCK_EX);
+        }
+        @file_put_contents($f, json_encode(['t' => time(), 'l' => $level, 'x' => mb_substr($text, 0, 400)], JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND | LOCK_EX);
+    }
+
+    /** Newest first. */
+    public function logLines(int $limit = 200): array
+    {
+        $f = $this->dir . '/log.jsonl';
+        $lines = is_file($f) ? array_slice(file($f, FILE_IGNORE_NEW_LINES) ?: [], -$limit) : [];
+        return array_reverse(array_values(array_filter(array_map(fn($l) => json_decode($l, true), $lines), 'is_array')));
+    }
+
+    // ---------- admin tools ----------
+
+    /**
+     * Checks every link of the chain and says what to fix.
+     * @return list<array{0:bool|null,1:string,2:string}> [ok, check, detail]
+     */
+    public function diagnose(string $siteUrl): array
+    {
+        $s = $this->settings();
+        $out = [];
+        if ($s['token'] === '') {
+            return [[false, 'Токен бота', 'Не задан. Вставьте токен от @BotFather и сохраните.']];
+        }
+        try {
+            $me = $this->api('getMe');
+            $out[] = [true, 'Бот', '@' . ($me['username'] ?? '?')];
+            $botId = (int) ($me['id'] ?? 0);
+        } catch (Throwable $e) {
+            return [[false, 'Бот', $e->getMessage() . self::hint($e->getMessage())]];
+        }
+        try {
+            $w = $this->api('getWebhookInfo');
+            $want = rtrim($siteUrl, '/') . '/api/tg.php';
+            if (($w['url'] ?? '') !== $want) {
+                $out[] = [false, 'Связь Telegram → сайт', 'Вебхук не установлен. Нажмите «Переподключить вебхук».'];
+            } elseif (!empty($w['last_error_message']) && time() - (int) ($w['last_error_date'] ?? 0) < 3600) {
+                $out[] = [false, 'Связь Telegram → сайт', 'Последняя ошибка ' . date('H:i', (int) $w['last_error_date']) . ': ' . $w['last_error_message'] . ' → Нажмите «Переподключить вебхук».'];
+            } else {
+                $out[] = [true, 'Связь Telegram → сайт', 'В норме' . (!empty($w['pending_update_count']) ? ', в очереди ' . $w['pending_update_count'] : '')];
+            }
+        } catch (Throwable $e) {
+            $out[] = [false, 'Связь Telegram → сайт', $e->getMessage()];
+        }
+        if (!$s['chat_id']) {
+            $out[] = [false, 'Группа', $s['bind_code'] ? 'Не подключена. Отправьте в группу /bind ' . $s['bind_code'] : 'Не подключена. Нажмите «Сменить группу», чтобы получить код.'];
+            return $out;
+        }
+        try {
+            $chat = $this->api('getChat', ['chat_id' => $s['chat_id']]);
+            $s = $this->settings();
+            $forum = (bool) ($chat['is_forum'] ?? false);
+            if ($forum !== $s['forum'] || ($chat['title'] ?? '') !== $s['chat_title']) {
+                $s['forum'] = $forum;
+                $s['chat_title'] = mb_substr((string) ($chat['title'] ?? ''), 0, 80);
+                $this->saveSettings($s);
+            }
+            $out[] = [true, 'Группа', $s['chat_title'] ?: (string) $s['chat_id']];
+            $out[] = [$forum, 'Темы в группе', $forum ? 'Включены: каждое обращение будет отдельной темой' : 'Выключены. Включите «Темы» в настройках группы, иначе обращения идут общим списком.'];
+        } catch (Throwable $e) {
+            $out[] = [false, 'Группа', $e->getMessage() . self::hint($e->getMessage())];
+            return $out;
+        }
+        try {
+            $m = $this->api('getChatMember', ['chat_id' => $s['chat_id'], 'user_id' => $botId]);
+            $admin = in_array($m['status'] ?? '', ['administrator', 'creator'], true);
+            $out[] = [$admin, 'Бот — администратор', $admin ? 'Да' : 'Нет. Сделайте бота администратором группы.'];
+            if ($admin && $s['forum']) {
+                $topics = (bool) ($m['can_manage_topics'] ?? false);
+                $out[] = [$topics, 'Право «Управление темами»', $topics ? 'Есть' : 'Нет. В правах администратора бота включите «Управление темами».'];
+            }
+        } catch (Throwable $e) {
+            $out[] = [false, 'Права бота', $e->getMessage()];
+        }
+        $out[] = [$s['on'], 'Чат на сайте', $s['on'] ? 'Включён' : 'Выключен переключателем «Показывать чат на сайте»'];
+        return $out;
+    }
+
+    /** Sends a test message, as a topic when Topics are on, so the whole path is tried. */
+    public function testMessage(): string
+    {
+        $s = $this->settings();
+        $p = ['chat_id' => $s['chat_id'], 'text' => 'Проверка: чат поддержки kurstoday.uz работает. Эту тему можно удалить.'];
+        if ($s['forum']) {
+            $t = $this->api('createForumTopic', ['chat_id' => $s['chat_id'], 'name' => 'Проверка связи']);
+            $p['message_thread_id'] = (int) $t['message_thread_id'];
+        }
+        $this->api('sendMessage', $p);
+        $this->log('info', 'Тестовое сообщение отправлено' . ($s['forum'] ? ' (создана тема «Проверка связи»)' : ''));
+        return $s['forum'] ? 'В группе создана тема «Проверка связи» с тестовым сообщением.' : 'Тестовое сообщение отправлено в группу.';
+    }
+
+    /** Forgets the bot and the group (and removes the webhook). Conversations stay. */
+    public function disconnect(): void
+    {
+        try { $this->api('deleteWebhook'); } catch (Throwable) {}
+        $this->store->save(['on' => false], 'support');
+        $this->log('info', 'Подключение сброшено');
+    }
+
+    /** Deletes all conversations and the topic index. Returns how many were removed. */
+    public function clearHistory(): int
+    {
+        $n = 0;
+        foreach (glob($this->dir . '/*.json') ?: [] as $f) {
+            if (basename($f) === 'index.json') {
+                continue;
+            }
+            @unlink($f) && $n++;
+        }
+        $this->withIndex(function (array &$idx) { $seq = $idx['seq']; $idx = ['seq' => $seq, 'threads' => [], 'msgs' => [], 'ips' => []]; return null; });
+        $this->log('info', 'История обращений очищена: ' . $n);
+        return $n;
     }
 
     // ---------- conversations ----------
@@ -183,7 +340,8 @@ final class Support
         try {
             $this->forward($c, $text, $s);
         } catch (Throwable $e) {
-            $c['err'] = mb_substr($e->getMessage(), 0, 200);
+            $c['err'] = mb_substr($e->getMessage() . self::hint($e->getMessage()), 0, 300);
+            $this->log('error', 'Обращение #' . $c['id'] . ' не доставлено в Telegram: ' . $e->getMessage());
         }
         $this->saveConv($c);
         return $c;
@@ -196,11 +354,18 @@ final class Support
         $isNew = count($c['msgs']) === 1 || ($c['closed'] ?? false);
         if ($s['forum'] && !$c['thread']) {
             $title = '#' . $c['id'] . ' · ' . ($c['name'] !== '' ? $c['name'] : ($c['lang'] === 'ru' ? 'Гость' : 'Mehmon'));
-            $t = $this->api('createForumTopic', ['chat_id' => $chat, 'name' => mb_substr($title, 0, 120), 'icon_color' => 7322096]);
-            $c['thread'] = (int) $t['message_thread_id'];
-            $tid = $c['thread'];
-            $key = $c['key'];
-            $this->withIndex(function (array &$idx) use ($tid, $key) { $idx['threads'][(string) $tid] = $key; return null; });
+            try {
+                $t = $this->api('createForumTopic', ['chat_id' => $chat, 'name' => mb_substr($title, 0, 120), 'icon_color' => 7322096]);
+                $c['thread'] = (int) $t['message_thread_id'];
+                $tid = $c['thread'];
+                $key = $c['key'];
+                $this->withIndex(function (array &$idx) use ($tid, $key) { $idx['threads'][(string) $tid] = $key; return null; });
+                $this->log('info', 'Обращение #' . $c['id'] . ': создана тема');
+            } catch (Throwable) {
+                // No topic (no rights?): still deliver to the general chat; the operator answers with reply.
+                $isNew = true;
+                $chat = $this->settings()['chat_id'];
+            }
         } elseif ($s['forum'] && ($c['closed'] ?? false)) {
             try { $this->api('reopenForumTopic', ['chat_id' => $chat, 'message_thread_id' => $c['thread']]); } catch (Throwable) {}
         }
@@ -215,6 +380,12 @@ final class Support
                 . "\n\n";
         } elseif (!$s['forum']) {
             $head = '<b>#' . $c['id'] . '</b> ';
+        }
+        if (!$c['thread'] && $s['forum'] && !$isNew) {
+            $head = '<b>#' . $c['id'] . '</b> ';
+        }
+        if (!$c['thread'] && $isNew) {
+            $head .= "<i>Ответьте на это сообщение (reply), чтобы ответ ушёл посетителю.</i>\n\n";
         }
         $p = ['chat_id' => $chat, 'text' => $head . $h($text), 'parse_mode' => 'HTML', 'link_preview_options' => ['is_disabled' => true]];
         if ($c['thread']) {
@@ -244,15 +415,25 @@ final class Support
         $s = $this->settings();
         $chatId = (int) ($m['chat']['id'] ?? 0);
         $text = (string) ($m['text'] ?? $m['caption'] ?? '');
+        if (!empty($m['migrate_to_chat_id']) && $chatId === (int) $s['chat_id']) {
+            $s['chat_id'] = (int) $m['migrate_to_chat_id'];
+            $this->saveSettings($s);
+            $this->log('info', 'Группа стала супергруппой, новый ID сохранён автоматически');
+            return;
+        }
 
         // Binding the group: "/bind CODE" (also "/bind@bot CODE") from the code shown in the admin panel.
         if (preg_match('~^/bind(?:@\w+)?\s+([A-Za-z0-9]{6,20})\s*$~', $text, $b)) {
+            if ($s['bind_code'] === '' || !hash_equals($s['bind_code'], $b[1])) {
+                $this->log('warn', 'Команда /bind с неверным или устаревшим кодом');
+            }
             if ($s['bind_code'] !== '' && hash_equals($s['bind_code'], $b[1]) && in_array($m['chat']['type'] ?? '', ['group', 'supergroup'], true)) {
                 $s['chat_id'] = $chatId;
                 $s['chat_title'] = mb_substr((string) ($m['chat']['title'] ?? ''), 0, 80);
                 $s['forum'] = (bool) ($m['chat']['is_forum'] ?? false);
                 $s['bind_code'] = '';
                 $this->saveSettings($s);
+                $this->log('info', 'Подключена группа «' . $s['chat_title'] . '»' . ($s['forum'] ? ' (темы включены)' : ' (темы выключены)'));
                 $this->api('sendMessage', ['chat_id' => $chatId, 'text' => $s['forum']
                     ? 'Группа подключена. Каждое обращение с сайта будет отдельной темой. Отвечайте в теме, /close закрывает обращение.'
                     : 'Группа подключена. Включите «Темы» в настройках группы, чтобы каждое обращение было отдельной темой. Пока отвечайте ответом (reply) на сообщение бота.']);
@@ -273,12 +454,16 @@ final class Support
         $key = $this->withIndex(fn(array &$idx) => ($tid ? $idx['threads'][(string) $tid] ?? null : null) ?? ($replyTo ? $idx['msgs'][(string) $replyTo] ?? null : null));
         $c = $key ? $this->loadKey($key) : null;
         if (!$c) {
+            if ($text !== '' && $text[0] !== '/' && ($tid || $replyTo)) {
+                $this->log('warn', 'Ответ в группе не связан ни с одним обращением (тема удалена или история очищена)');
+            }
             return;
         }
         if (preg_match('~^/close(?:@\w+)?\s*$~', $text)) {
             $c['closed'] = true;
             $c['msgs'][] = ['f' => 's', 't' => time(), 'x' => 'closed'];
             $this->saveConv($c);
+            $this->log('info', 'Обращение #' . $c['id'] . ' закрыто');
             if ($c['thread']) {
                 try { $this->api('closeForumTopic', ['chat_id' => $chatId, 'message_thread_id' => $c['thread']]); } catch (Throwable) {}
             }
@@ -294,6 +479,7 @@ final class Support
         $c['msgs'][] = ['f' => 'o', 't' => time(), 'x' => mb_substr($text, 0, 3000), 'n' => mb_substr($first, 0, 30)];
         $c['closed'] = false;
         $this->saveConv($c);
+        $this->log('info', 'Обращение #' . $c['id'] . ': ответ оператора доставлен на сайт');
     }
 
     /** Messages for the widget after the first $after ones. */
@@ -306,7 +492,7 @@ final class Support
     public function recent(int $limit = 30): array
     {
         $files = glob($this->dir . '/*.json') ?: [];
-        $files = array_filter($files, fn($f) => basename($f) !== 'index.json');
+        $files = array_filter($files, fn($f) => basename($f) !== 'index.json');  // log is .jsonl, not matched
         usort($files, fn($a, $b) => filemtime($b) <=> filemtime($a));
         $out = [];
         foreach (array_slice($files, 0, $limit) as $f) {

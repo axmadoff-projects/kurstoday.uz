@@ -34,6 +34,7 @@ const PAGES = [
     'support'  => 'Чат поддержки',
     'settings' => 'Настройки',
     'system'   => 'Система',
+    'logs'     => 'Логи',
 ];
 const BLOCK_NAMES = [
     'banks'  => ['Банки по выгодности', 'Таблица всех банков, фильтры, детали банка.'],
@@ -181,7 +182,7 @@ if ($action === 'save_settings') {
     go('settings');
 }
 
-if (in_array($action, ['support_save', 'support_connect', 'support_test'], true)) {
+if (in_array($action, ['support_save', 'support_connect', 'support_test', 'support_reset', 'support_clear'], true)) {
     $sup = new Support($store, $storage);
     $ss = $sup->settings();
     try {
@@ -208,15 +209,22 @@ if (in_array($action, ['support_save', 'support_connect', 'support_test'], true)
             $sup->saveSettings($ss);
             flash('Бот подключён к сайту.' . ($ss['bind_code'] ? ' Теперь подключите группу (шаги ниже).' : ''));
         } elseif ($action === 'support_test') {
-            $sup->api('sendMessage', ['chat_id' => $ss['chat_id'], 'text' => 'Проверка: чат поддержки kurstoday.uz работает.']);
-            flash('Тестовое сообщение отправлено в группу.');
+            flash($sup->testMessage());
+        } elseif ($action === 'support_reset') {
+            $sup->disconnect();
+            logAction($store, 'Чат поддержки: подключение сброшено');
+            flash('Подключение сброшено. Вставьте токен заново и подключите группу.');
+        } elseif ($action === 'support_clear') {
+            $n = $sup->clearHistory();
+            logAction($store, 'Чат поддержки: удалена история обращений (' . $n . ')');
+            flash('История обращений удалена: ' . $n . '.');
         } else {
             flash('Сохранено.');
         }
     } catch (Throwable $e) {
-        flash($e->getMessage(), 'err');
+        flash($e->getMessage() . Support::hint($e->getMessage()), 'err');
     }
-    go('support');
+    go('support', $action === 'support_save' || $action === 'support_connect' ? '&check=1' : '');
 }
 
 $page = array_key_exists($_GET['p'] ?? '', PAGES) ? $_GET['p'] : 'dash';
@@ -233,6 +241,7 @@ match ($page) {
     'support'  => pageSupport(new Support($store, $storage), $csrf),
     'settings' => pageSettings($settings, $csrf),
     'system'   => pageSystem($raw, $store, $names, $storage),
+    'logs'     => pageLogs(new Support($store, $storage), $store, $storage),
 };
 layout($page, (string) ob_get_clean(), $flash, $csrf);
 
@@ -298,6 +307,7 @@ function icon(string $id): string
         'blocks'   => '<path d="M4 5h16M4 12h16M4 19h10"/>',
         'support'  => '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
         'settings' => '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+        'logs'     => '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7"/>',
         'system'   => '<path d="M4 6h16v9H4zM9 19h6M12 15v4"/>',
         'site'     => '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
         'out'      => '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
@@ -916,7 +926,7 @@ function pageSupport(Support $sup, string $csrf): void
     if ($s['token'] !== '') {
         try { $hook = $sup->api('getWebhookInfo'); } catch (Throwable $e) { $hook = ['last_error_message' => $e->getMessage()]; }
     }
-    $hookOk = $hook && !empty($hook['url']) && empty($hook['last_error_message']);
+    $hookOk = $hook && !empty($hook['url']) && (empty($hook['last_error_message']) || time() - (int) ($hook['last_error_date'] ?? 0) > 3600);
     ?>
     <header class="head"><div><h1>Чат поддержки</h1><p class="muted">Окно чата в правом нижнем углу сайта. Каждое обращение приходит в вашу Telegram-группу отдельной темой; отвечаете в теме, ответ появляется у посетителя.</p></div></header>
     <section class="kpis">
@@ -924,6 +934,14 @@ function pageSupport(Support $sup, string $csrf): void
       <div class="kpi <?= $s['chat_id'] ? 'kpi--good' : '' ?>"><span>Группа</span><b><?= $s['chat_id'] ? h($s['chat_title'] ?: 'подключена') : '—' ?></b><em><?= $s['chat_id'] ? ($s['forum'] ? 'темы включены: обращение = тема' : 'темы выключены: отвечайте reply') : 'не подключена' ?></em></div>
       <div class="kpi <?= $sup->enabled() ? 'kpi--good' : 'kpi--bad' ?>"><span>Чат на сайте</span><b><?= $sup->enabled() ? 'Показан' : 'Скрыт' ?></b><em><?= $s['on'] ? ($s['chat_id'] ? 'включён' : 'включится после подключения группы') : 'выключен в настройках' ?></em></div>
     </section>
+    <?php if ($s['token']): $diag = isset($_GET['check']) ? $sup->diagnose($GLOBALS['config']['site_url']) : null; ?>
+    <section class="card">
+      <div class="card__h"><h2>Проверка подключения</h2><a class="btn btn--sm" href="?p=support&check=1">Проверить сейчас</a></div>
+      <?php if ($diag): ?><ul class="diag"><?php foreach ($diag as [$ok, $name, $txt]): ?><li class="<?= $ok ? 'is-ok' : 'is-bad' ?>"><i><?= $ok ? '✓' : '!' ?></i><b><?= h($name) ?></b><span><?= h($txt) ?></span></li><?php endforeach; ?></ul>
+      <?php if (!in_array(false, array_column($diag, 0), true)): ?><p class="muted">Всё в порядке. Нажмите «Тест в группу», чтобы увидеть сообщение в Telegram.</p><?php endif; ?>
+      <?php else: ?><p class="muted">Проверяет по шагам: токен, связь Telegram → сайт, группу, «Темы» и права бота, и подсказывает, что исправить.</p><?php endif; ?>
+    </section>
+    <?php endif; ?>
     <form method="post" class="card form" autocomplete="off">
       <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
       <label>Токен бота<small>Создайте бота в Telegram у @BotFather (/newbot) и вставьте токен. <?= $s['token'] ? 'Сейчас сохранён токен бота @' . h($s['bot']) . '; оставьте поле пустым, чтобы не менять.' : '' ?></small>
@@ -951,9 +969,66 @@ function pageSupport(Support $sup, string $csrf): void
         <tr><th>#<?= (int) $c['id'] ?></th><td><?= h($c['name'] ?: 'Гость') ?><?= $c['contact'] ? '<br><small class="muted">' . h($c['contact']) . '</small>' : '' ?></td>
           <td><small class="muted"><?= h(date('d.m H:i', (int) $last['t'])) ?> · <?= $last['f'] === 'o' ? 'оператор' : ($last['f'] === 's' ? 'система' : 'посетитель') ?></small><br><?= h(mb_strimwidth($last['f'] === 's' ? 'Обращение закрыто' : (string) $last['x'], 0, 90, '…')) ?></td>
           <td><?= count($c['msgs']) ?></td>
-          <td><?= !empty($c['err']) ? '<span class="tag tag--bad" title="' . h($c['err']) . '">ошибка отправки</span>' : ($c['closed'] ? 'закрыто' : ($last['f'] === 'u' ? '<span class="tag tag--bad">ждёт ответа</span>' : '<span class="tag tag--site">отвечено</span>')) ?></td></tr>
+          <td><?= !empty($c['err']) ? '<span class="tag tag--bad">не доставлено</span><br><small class="muted">' . h($c['err']) . '</small>' : ($c['closed'] ? 'закрыто' : ($last['f'] === 'u' ? '<span class="tag tag--bad">ждёт ответа</span>' : '<span class="tag tag--site">отвечено</span>')) ?></td></tr>
       <?php endforeach; ?></tbody></table></div>
       <?php else: ?><p class="empty pad">Обращений пока нет</p><?php endif; ?>
+    </section>
+    <?php $log = array_slice($sup->logLines(15), 0, 15); if ($log): ?>
+    <section class="card"><div class="card__h"><h2>События чата</h2><a class="more-l" href="?p=logs&src=chat">все логи →</a></div><?= logList($log) ?></section>
+    <?php endif; ?>
+    <?php if ($s['token'] || $convs): ?>
+    <form method="post" class="card form danger">
+      <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
+      <h2>Сброс</h2>
+      <p class="muted">Если что-то пошло не так, начните заново. История обращений и подключение сбрасываются отдельно.</p>
+      <div class="bar">
+        <?php if ($convs): ?><button class="btn btn--danger" name="action" value="support_clear" onclick="return confirm('Удалить все обращения (<?= count($convs) ?>+) с сайта? Темы в Telegram останутся.')">Удалить историю обращений</button><?php endif; ?>
+        <?php if ($s['token']): ?><button class="btn btn--line" name="action" value="support_reset" onclick="return confirm('Сбросить токен бота и группу? Чат пропадёт с сайта, пока вы не подключите его заново.')">Сбросить подключение</button><?php endif; ?>
+      </div>
+    </form>
+    <?php endif; ?>
+<?php }
+
+function logList(array $rows): string
+{
+    $out = '<ul class="logx">';
+    foreach ($rows as $r) {
+        $lv = $r['l'] ?? 'info';
+        $out .= '<li class="logx--' . h($lv) . '"><time>' . h(date('d.m H:i:s', (int) $r['t'])) . '</time><em>' . ['error' => 'ошибка', 'warn' => 'внимание', 'info' => 'инфо'][$lv] . '</em><span>' . h($r['x']) . '</span></li>';
+    }
+    return $out . '</ul>';
+}
+
+function pageLogs(Support $sup, Store $store, string $storage): void
+{
+    $src = in_array($_GET['src'] ?? '', ['chat', 'admin', 'cron', 'errors'], true) ? $_GET['src'] : 'errors';
+    $rows = [];
+    $chat = $sup->logLines(500);
+    $admin = array_map(fn($a) => ['t' => strtotime($a[0]), 'l' => 'info', 'x' => $a[1]], $store->load('admin_log') ?? []);
+    $cron = [];
+    foreach (array_slice(is_file($storage . '/cron.log') ? (file($storage . '/cron.log', FILE_IGNORE_NEW_LINES) ?: []) : [], -400) as $line) {
+        if (trim($line) === '') { continue; }
+        $t = preg_match('~(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?)~', $line, $m) ? (strtotime($m[1]) ?: 0) : 0;
+        $cron[] = ['t' => $t, 'l' => preg_match('~error|fail|ошиб|exception~i', $line) ? 'error' : (preg_match('~warn|timeout|403|500~i', $line) ? 'warn' : 'info'), 'x' => $line];
+    }
+    $cron = array_reverse($cron);
+    $sources = ['errors' => 'Только ошибки', 'chat' => 'Чат и Telegram', 'admin' => 'Действия в панели', 'cron' => 'Обновление курсов'];
+    $rows = match ($src) {
+        'chat' => $chat,
+        'admin' => $admin,
+        'cron' => $cron,
+        'errors' => array_values(array_filter(array_merge(array_map(fn($r) => $r + ['s' => 'Чат'], $chat), array_map(fn($r) => $r + ['s' => 'Курсы'], $cron)), fn($r) => ($r['l'] ?? '') !== 'info')),
+    };
+    if ($src === 'errors') { usort($rows, fn($a, $b) => $b['t'] <=> $a['t']); $rows = array_map(fn($r) => ['x' => $r['s'] . ': ' . $r['x']] + $r, $rows); }
+    $q = trim((string) ($_GET['q'] ?? ''));
+    if ($q !== '') { $rows = array_values(array_filter($rows, fn($r) => mb_stripos($r['x'], $q) !== false)); }
+    $counts = ['errors' => count(array_filter($chat, fn($r) => $r['l'] !== 'info')) + count(array_filter($cron, fn($r) => $r['l'] !== 'info')), 'chat' => count($chat), 'admin' => count($admin), 'cron' => count($cron)];
+    ?>
+    <header class="head"><div><h1>Логи</h1><p class="muted">Что происходило на сайте: ошибки, события чата, действия в панели и обновления курсов. Новые сверху.</p></div>
+      <nav class="seg"><?php foreach ($sources as $k => $l): ?><a href="?p=logs&src=<?= $k ?>"<?= $k === $src ? ' aria-current="page"' : '' ?>><?= h($l) ?> <sup><?= $counts[$k] ?></sup></a><?php endforeach; ?></nav></header>
+    <section class="card">
+      <form class="logs-f" method="get"><input type="hidden" name="p" value="logs"><input type="hidden" name="src" value="<?= h($src) ?>"><input class="in" name="q" value="<?= h($q) ?>" placeholder="Поиск по логам"><button class="btn btn--sm">Найти</button></form>
+      <?= $rows ? logList(array_slice($rows, 0, 300)) : '<p class="empty">' . ($src === 'errors' ? 'Ошибок нет' : 'Пока пусто') . '</p>' ?>
     </section>
 <?php }
 
@@ -1134,6 +1209,24 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--blue); }
 .filters .in { width: auto; min-width: 150px; }
 .filters a { color: var(--blue); font-weight: 700; }
 .btn--sm { padding: 8px 16px; box-shadow: none; }
+a.btn { text-decoration: none; display: inline-block; }
+.btn--danger { background: var(--red); box-shadow: none; }
+.btn--danger:hover { box-shadow: 0 8px 20px rgba(217,58,58,.3); }
+.danger { border-color: #f3d4d4; }
+.diag { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.diag li { display: grid; grid-template-columns: 26px 210px minmax(0, 1fr); gap: 10px; align-items: center; padding: 10px 12px; border-radius: 10px; background: #f6fbf8; font-size: 13.5px; }
+.diag li.is-bad { background: #fff4f4; }
+.diag i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 800; color: #fff; background: var(--green); }
+.diag li.is-bad i { background: var(--red); }
+.diag span { color: var(--muted); } .diag li.is-bad span { color: #8f1d1d; }
+.logx { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.logx li { display: grid; grid-template-columns: 118px 74px minmax(0, 1fr); gap: 10px; padding: 8px 4px; border-bottom: 1px solid #eef2f8; align-items: baseline; }
+.logx time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.logx em { font-style: normal; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; padding: 2px 6px; border-radius: 6px; background: #eef3ff; color: var(--blue); text-align: center; }
+.logx--error em { background: #fdecec; color: #b42323; } .logx--warn em { background: #fff4e0; color: #9a5b00; }
+.logx span { overflow-wrap: anywhere; }
+.logs-f { display: flex; gap: 8px; margin-bottom: 12px; } .logs-f .in { max-width: 340px; }
+@media (max-width: 860px) { .diag li { grid-template-columns: 26px 1fr; } .diag span { grid-column: 2; } .logx li { grid-template-columns: 1fr auto; } .logx span { grid-column: 1 / -1; } }
 .btn--line { background: #fff; color: var(--blue); border: 1px solid var(--line); box-shadow: none; }
 .btn--line:hover { box-shadow: none; background: #eef3ff; }
 .steps { margin: 8px 0 0; padding-left: 20px; line-height: 1.9; }
