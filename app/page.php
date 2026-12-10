@@ -464,6 +464,9 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
       <?php endforeach; ?>
     </div>
   </div>
+  <?php $fb = []; foreach ($ccys as $c) foreach ($view->banks($c) as $b) $fb[$b['slug']] ??= $b['name']; uasort($fb, 'strnatcasecmp'); if ($fb): ?>
+  <nav class="wrap foot__banks" aria-label="<?= $view->e($t['all_banks']) ?>"><a href="<?= $view->lang === 'ru' ? '/ru/' : '/' ?>bank/"><b><?= $view->e($t['all_banks']) ?>:</b></a><?php foreach ($fb as $s => $nm): ?> <a href="<?= $view->lang === 'ru' ? '/ru/' : '/' ?>bank/<?= $s ?>/"><?= $view->e($nm) ?></a><?php endforeach; ?></nav>
+  <?php endif; ?>
   <div class="wrap foot__bot">
     <p>© <?= date('Y') ?> kurstoday.uz</p>
     <p class="foot__src"><?= $view->e($t['source_cbu']) ?> <a href="https://cbu.uz" target="_blank" rel="noopener">cbu.uz</a> · <a href="<?= $view->lang === 'ru' ? '/ru/' : '/' ?>about/"><?= $view->lang === 'ru' ? 'О проекте' : 'Loyiha haqida' ?></a> · <a href="<?= $view->lang === 'ru' ? '/ru/' : '/' ?>privacy/"><?= $view->lang === 'ru' ? 'Конфиденциальность' : 'Maxfiylik' ?></a></p>

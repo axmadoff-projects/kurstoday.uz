@@ -629,7 +629,8 @@
     box.innerHTML = '<div class="detail__head"><b>' + esc(T.hist_title) + '</b><div class="pills pills--sm" role="radiogroup">' +
       RANGES.map(function (r) { return '<button type="button" data-range="' + r[0] + '" aria-checked="' + (S.range === r[0]) + '" role="radio">' + esc(T['hist_' + r[0]]) + '</button>'; }).join('') +
       '</div></div><div class="detail__body"><p class="muted">' + esc(T.hist_loading) + '</p></div>' +
-      '<div class="detail__near"></div>';
+      '<div class="detail__near"></div>' +
+      '<a class="detail__page" data-track="bank_page" href="' + (D.lang === 'ru' ? '/ru/' : '/') + 'bank/' + encodeURIComponent(S.open) + '/">' + esc(T.bank_page) + ' →</a>';
     row.after(box);
     var ccy = S.ccy, slug = S.open;
     loadHist(ccy, slug).then(function (h) {

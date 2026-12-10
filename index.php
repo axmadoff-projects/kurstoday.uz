@@ -14,6 +14,16 @@ if ($reqPath === '/sitemap.xml') {
     require __DIR__ . '/sitemap.php';
     exit;
 }
+if (preg_match('~^/(ru/)?bank(?:/([a-z0-9-]{1,64}))?(/?)$~', $reqPath, $bm)) {
+    if ($bm[3] === '') { // canonical URLs end with a slash
+        header('Location: ' . $reqPath . '/', true, 301);
+        exit;
+    }
+    $ru = $bm[1] !== '';
+    $BANK_SLUG = ($bm[2] ?? '') !== '' ? $bm[2] : null;
+    require __DIR__ . '/app/bank.php';
+    exit;
+}
 if ($reqPath === '/index.php') {
     header('Location: /', true, 301);
     exit;

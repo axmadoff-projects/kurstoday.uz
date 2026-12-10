@@ -22,7 +22,7 @@ if (!is_array($in) || Stats::isBot($ua)) {
     exit;
 }
 
-$path = is_string($in['p'] ?? null) && preg_match('~^/[a-z/]{0,16}$~', $in['p']) ? $in['p'] : '/other';
+$path = is_string($in['p'] ?? null) && preg_match('~^/[a-z0-9/-]{0,64}$~', $in['p']) ? $in['p'] : '/other';
 $lang = ($in['l'] ?? '') === 'ru' ? 'ru' : 'uz';
 $device = ($in['d'] ?? '') === 'm' ? 'mobile' : 'desktop';
 $ref = '';

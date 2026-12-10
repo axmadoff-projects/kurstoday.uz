@@ -11,6 +11,11 @@ $checked = strtotime((string) ($data['checked'] ?? '')) ?: time();
 $lastmod = date('c', $checked);
 $pages = [['', '1.0', true]];
 foreach (['usd', 'eur', 'rub', 'gbp', 'kzt'] as $c) $pages[] = [$c . '/', '0.8', true];
+$pages[] = ['bank/', '0.7', true];
+$slugs = [];
+foreach ($data['banks'] ?? [] as $list) foreach ($list as $slug => $_) $slugs[$slug] = true;
+ksort($slugs);
+foreach (array_keys($slugs) as $slug) if (preg_match('~^[a-z0-9-]{1,64}$~', (string) $slug)) $pages[] = ['bank/' . $slug . '/', '0.6', true];
 foreach (['about/', 'privacy/'] as $p) $pages[] = [$p, '0.3', false];
 
 header('Content-Type: application/xml; charset=utf-8');
