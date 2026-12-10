@@ -8,7 +8,7 @@
       hello: 'Здравствуйте! Задайте вопрос о курсах, банках или работе сайта. Ответим здесь же.',
       nudge: 'Есть вопрос по курсам? Напишите нам', name: 'Имя', contact: 'Телефон или @telegram',
       optional: 'необязательно, чтобы мы могли связаться', ph: 'Напишите сообщение…', send: 'Отправить',
-      sent: 'Отправлено. Ответ придёт сюда, окно можно закрыть.', you: 'Вы', op: 'Поддержка',
+      sent: 'Отправлено. Ответ придёт сюда: окно можно закрыть, мы покажем ответ сразу, как он появится.', reply: 'Новый ответ поддержки', you: 'Вы', op: 'Поддержка',
       closed: 'Обращение закрыто. Напишите, если появится новый вопрос.',
       err: 'Не удалось отправить. Попробуйте ещё раз.', slow: 'Слишком часто. Подождите минуту.', off: 'Чат временно недоступен.',
       q: ['Где выгоднее купить доллар?', 'Курс на сайте не совпадает с банком', 'Реклама и сотрудничество']
@@ -18,7 +18,7 @@
       hello: 'Assalomu alaykum! Kurslar, banklar yoki sayt haqida savol bering. Javob shu yerga keladi.',
       nudge: 'Kurslar bo‘yicha savol bormi? Bizga yozing', name: 'Ism', contact: 'Telefon yoki @telegram',
       optional: 'ixtiyoriy, siz bilan bog‘lanishimiz uchun', ph: 'Xabar yozing…', send: 'Yuborish',
-      sent: 'Yuborildi. Javob shu yerga keladi, oynani yopishingiz mumkin.', you: 'Siz', op: 'Yordam',
+      sent: 'Yuborildi. Oynani yopishingiz mumkin: javob kelishi bilan uni ko‘rsatamiz.', reply: 'Yordamdan yangi javob', you: 'Siz', op: 'Yordam',
       closed: 'Murojaat yopildi. Yangi savol bo‘lsa, yozing.',
       err: 'Yuborib bo‘lmadi. Qayta urinib ko‘ring.', slow: 'Juda tez. Bir daqiqa kuting.', off: 'Chat vaqtincha ishlamayapti.',
       q: ['Dollarni qayerda arzon olsa bo‘ladi?', 'Saytdagi kurs bankdagidan farq qiladi', 'Reklama va hamkorlik']
@@ -58,17 +58,27 @@
         '<button type="submit" class="ktc__send" aria-label="' + esc(T.send) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5z" fill="currentColor"/></svg></button></div>' +
         '<p class="ktc__note" hidden></p></form>' +
     '</section>' +
-    '<button type="button" class="ktc__btn" aria-label="' + esc(T.open) + '" aria-expanded="false">' + ICON + '<span class="ktc__badge" hidden>0</span><span class="ktc__ring"></span></button>';
+    '<button type="button" class="ktc__btn" aria-label="' + esc(T.open) + '" aria-expanded="false">' + ICON + '<span class="ktc__badge" hidden>0</span><span class="ktc__bell" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-6 6v3.5L4.5 15v1.5h15V15L18 12.5V9a6 6 0 0 0-6-6zM9.8 19a2.3 2.3 0 0 0 4.4 0z" fill="currentColor"/></svg></span><span class="ktc__shine" aria-hidden="true"></span><span class="ktc__ring"></span></button>';
   document.body.appendChild(root);
 
   var $ = function (s) { return root.querySelector(s); };
   var panel = $('.ktc__panel'), btn = $('.ktc__btn'), list = $('.ktc__list'), form = $('.ktc__form'), ta = form.x, note = $('.ktc__note'), badge = $('.ktc__badge'), nudge = $('.ktc__nudge');
-  var msgs = [], n = 0, timer = null, isOpen = false, busy = false;
+  var msgs = [], n = 0, timer = null, isOpen = false, busy = false, loaded = false, title0 = document.title, blink = null;
+
+  // An answer came while the chat was closed: open it, ring the bell, and mark the browser tab until the visitor looks.
+  function notify() {
+    root.classList.add('has-reply');
+    if (!document.hidden) { open(true); return; }
+    var on = false;
+    clearInterval(blink);
+    blink = setInterval(function () { on = !on; document.title = on ? '🔔 ' + T.reply : title0; }, 1200);
+  }
+  function stopNotify() { clearInterval(blink); blink = null; document.title = title0; root.classList.remove('has-reply'); }
 
   function draw() {
     list.innerHTML = msgs.map(function (m) {
       if (m.f === 's') return '<p class="ktc__sys">' + esc(T.closed) + '</p>';
-      return '<div class="ktc__msg ktc__msg--' + (m.f === 'u' ? 'u' : 'o') + (m.pending ? ' is-pending' : '') + '"><p>' + linkify(m.x) + '</p><small>' + esc(m.f === 'u' ? T.you : (m.n ? m.n + ' · ' : '') + T.op) + ' · ' + hhmm(m.t) + '</small></div>';
+      return '<div class="ktc__msg ktc__msg--' + (m.f === 'u' ? 'u' : 'o') + (m.pending ? ' is-pending' : '') + '"><p>' + linkify(m.x) + '</p><small>' + (m.f === 'u' ? '' : esc(T.op) + ' · ') + hhmm(m.t) + '</small></div>';
     }).join('');
     var has = msgs.length > 0 || !!st.id;
     $('.ktc__quick').hidden = has;
@@ -78,23 +88,32 @@
   function unread() {
     var k = msgs.filter(function (m) { return m.f === 'o'; }).length - (st.seen || 0);
     badge.hidden = isOpen || k <= 0; badge.textContent = k;
+    root.classList.toggle('has-reply', !badge.hidden);
     btn.classList.toggle('has-unread', !badge.hidden);
   }
   function poll() {
     if (!st.id || document.hidden) return schedule();
     fetch(API + '?t=' + token() + '&after=' + n, { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.ok) return;
-      if (d.msgs && d.msgs.length) { msgs = msgs.filter(function (m) { return !m.pending; }).concat(d.msgs); n = d.n; draw(); }
+      if (d.msgs && d.msgs.length) {
+        var fresh = loaded && d.msgs.some(function (m) { return m.f === 'o'; });
+        msgs = msgs.filter(function (m) { return !m.pending; }).concat(d.msgs); n = d.n; draw();
+        if (fresh && !isOpen) { notify(); }
+      }
+      // Came back to the site (or another page) with an unread answer: show it too.
+      if (!loaded && !isOpen && msgs.filter(function (m) { return m.f === 'o'; }).length > (st.seen || 0)) notify();
+      loaded = true;
       if (isOpen) { st.seen = msgs.filter(function (m) { return m.f === 'o'; }).length; save(); }
       unread();
     }).catch(function () {}).then(schedule);
   }
-  function schedule() { clearTimeout(timer); if (st.id) timer = setTimeout(poll, isOpen ? 4000 : 25000); }
+  function schedule() { clearTimeout(timer); if (st.id) timer = setTimeout(poll, isOpen ? 4000 : 10000); }
 
   function open(v) {
     isOpen = v; panel.hidden = !v; btn.setAttribute('aria-expanded', v); root.classList.toggle('is-open', v);
     nudge.hidden = true; sessionStorage.setItem('kt_nudge', '1');
     if (v) {
+      stopNotify();
       if (st.n) form.n.value = st.n; if (st.c) form.c.value = st.c;
       st.seen = msgs.filter(function (m) { return m.f === 'o'; }).length; save(); unread();
       setTimeout(function () { ta.focus(); }, 60);
@@ -136,5 +155,9 @@
   if (st.id) poll();
   // A gentle hint once per visit, after the visitor has looked around a little.
   if (!sessionStorage.getItem('kt_nudge')) setTimeout(function () { if (!isOpen) { nudge.hidden = false; root.classList.add('nudged'); } }, 9000);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && st.id) poll(); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden || !st.id) return;
+    if (blink) { open(true); }
+    poll();
+  });
 })();

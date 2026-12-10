@@ -353,7 +353,7 @@ final class Support
         $chat = $s['chat_id'];
         $isNew = count($c['msgs']) === 1 || ($c['closed'] ?? false);
         if ($s['forum'] && !$c['thread']) {
-            $title = '#' . $c['id'] . ' · ' . ($c['name'] !== '' ? $c['name'] : ($c['lang'] === 'ru' ? 'Гость' : 'Mehmon'));
+            $title = '#' . $c['id'] . ' · ' . ($c['name'] !== '' ? $c['name'] : 'Гость');
             try {
                 $t = $this->api('createForumTopic', ['chat_id' => $chat, 'name' => mb_substr($title, 0, 120), 'icon_color' => 7322096]);
                 $c['thread'] = (int) $t['message_thread_id'];
@@ -485,7 +485,7 @@ final class Support
     /** Messages for the widget after the first $after ones. */
     public static function publicMsgs(array $c, int $after = 0): array
     {
-        return array_map(fn($m) => array_filter(['f' => $m['f'], 't' => $m['t'], 'x' => $m['x'], 'n' => $m['n'] ?? null]), array_slice($c['msgs'], max(0, $after)));
+        return array_map(fn($m) => ['f' => $m['f'], 't' => $m['t'], 'x' => $m['x']], array_slice($c['msgs'], max(0, $after)));
     }
 
     /** Recent conversations for the admin panel. */

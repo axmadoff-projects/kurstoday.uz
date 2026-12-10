@@ -1392,18 +1392,30 @@ a.bt__r span:first-child { color: var(--blue); font-weight: 700; }
 .ktc__btn { position: relative; width: 60px; height: 60px; border: 0; border-radius: 50%; cursor: pointer; color: #fff; display: grid; place-items: center;
   background: linear-gradient(140deg, #1652f0, #0b3bc4 60%, #0b7f6a 140%); box-shadow: 0 14px 30px -10px rgba(22,82,240,.8), 0 2px 6px rgba(14,26,51,.15); transition: transform .2s; }
 .ktc__btn:hover { transform: translateY(-2px) scale(1.03); }
-/* every 7 s the button gives a short shake to catch the eye; stops while the chat is open */
-.ktc:not(.is-open) .ktc__btn { animation: ktcShake 7s ease-in-out 4s infinite; }
+/* a light glare runs across the button every 3 s and it gives a short shake every 6 s; both stop while the chat is open */
+.ktc__shine { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; pointer-events: none; }
+.ktc__shine::before { content: ""; position: absolute; top: -20%; bottom: -20%; left: -60%; width: 45%; transform: skewX(-20deg) translateX(0); background: linear-gradient(90deg, transparent, rgba(255,255,255,.75), transparent); animation: ktcShine 2.5s ease-in-out 1s infinite; }
+@keyframes ktcShine { 0% { left: -60%; } 45%, 100% { left: 130%; } }
+.ktc.is-open .ktc__shine { display: none; }
+.ktc:not(.is-open) .ktc__btn { animation: ktcShake 6s ease-in-out 2.5s infinite; }
 .ktc:not(.is-open) .ktc__btn:hover { animation: none; }
 @keyframes ktcShake {
-  0%, 12%, 100% { transform: none; }
-  2% { transform: rotate(-12deg) scale(1.06); } 4% { transform: rotate(10deg) scale(1.06); }
-  6% { transform: rotate(-8deg) scale(1.04); } 8% { transform: rotate(6deg) scale(1.02); } 10% { transform: rotate(-2deg); }
+  0%, 14%, 100% { transform: none; }
+  2% { transform: rotate(-14deg) scale(1.08); } 4% { transform: rotate(12deg) scale(1.08); }
+  6% { transform: rotate(-10deg) scale(1.06); } 8% { transform: rotate(8deg) scale(1.04); } 10% { transform: rotate(-4deg) scale(1.02); } 12% { transform: rotate(2deg); }
 }
+/* an answer is waiting: the chat icon turns into a ringing bell on a green button */
+.ktc__bell { position: absolute; inset: 0; display: none; place-items: center; }
+.ktc__bell svg { width: 28px; height: 28px; transform-origin: 50% 10%; animation: ktcBell 1.6s ease-in-out infinite; }
+.ktc.has-reply:not(.is-open) .ktc__btn { background: linear-gradient(140deg, #12a150, #0b7f6a); box-shadow: 0 14px 30px -10px rgba(18,161,80,.8); }
+.ktc.has-reply:not(.is-open) .ktc__btn > svg { opacity: 0; }
+.ktc.has-reply:not(.is-open) .ktc__bell { display: grid; }
+.ktc.has-reply:not(.is-open) .ktc__ring { border-color: rgba(18,161,80,.5); animation-duration: 1.6s; animation-delay: 0s; }
+@keyframes ktcBell { 0%, 50%, 100% { transform: rotate(0); } 10% { transform: rotate(16deg); } 20% { transform: rotate(-14deg); } 30% { transform: rotate(10deg); } 40% { transform: rotate(-6deg); } }
 .ktc__btn svg { width: 28px; height: 28px; transition: transform .25s; }
 .ktc.is-open .ktc__btn svg { transform: scale(.85); }
 .ktc__btn::after { content: ""; position: absolute; right: 3px; top: 3px; width: 12px; height: 12px; border-radius: 50%; background: #22c55e; border: 2px solid #fff; }
-.ktc__ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(22,82,240,.45); animation: ktcRing 7s ease-out 4s infinite; opacity: 0; pointer-events: none; }
+.ktc__ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(22,82,240,.45); animation: ktcRing 6s ease-out 2.5s infinite; opacity: 0; pointer-events: none; }
 @keyframes ktcRing { 0% { transform: scale(1); opacity: .9; } 25%, 100% { transform: scale(1.7); opacity: 0; } }
 .ktc__badge { position: absolute; left: -4px; top: -4px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #e5484d; color: #fff; font-size: 12px; font-weight: 800; line-height: 22px; box-shadow: 0 0 0 2px #fff; }
 .ktc__nudge { position: absolute; right: 0; bottom: 74px; width: 260px; display: flex; gap: 10px; align-items: center; padding: 12px 34px 12px 12px; background: #fff; border: 1px solid var(--line); border-radius: 16px 16px 4px 16px; box-shadow: 0 18px 40px -18px rgba(14,26,51,.45); cursor: pointer; animation: ktcUp .35s ease-out both; }
@@ -1460,5 +1472,5 @@ a.bt__r span:first-child { color: var(--blue); font-weight: 700; }
   .ktc__row textarea, .ktc__who input { font-size: 16px; } /* no zoom on iOS */
 }
 @keyframes ktcSheet { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .ktc__ring, .ktc .ktc__btn { animation: none !important; } .ktc__panel, .ktc__nudge { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ktc .ktc__btn { animation: none !important; } .ktc__panel, .ktc__nudge { animation: none; } }
 @media print { .ktc { display: none; } }

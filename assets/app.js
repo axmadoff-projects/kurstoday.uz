@@ -564,7 +564,7 @@
   }
   // Story lines appear one by one, typed.
   function typeStory() {
-    var ul = $('ai-story'); if (!ul) return;
+    var ul = $('ai-story'); if (!ul || !AI.lines) return;
     var run = AI.run = (AI.run || 0) + 1;
     ul.innerHTML = AI.lines.map(function (l, i) { return '<li><i>' + (i < 9 ? '0' : '') + (i + 1) + '</i><span></span></li>'; }).join('');
     var spans = ul.querySelectorAll('li span'), lis = ul.querySelectorAll('li');
@@ -608,7 +608,7 @@
     if ('IntersectionObserver' in window && !REDUCED) {
       var aio = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { aio.disconnect(); go(); } }, { threshold: .1 });
       aio.observe(aiSec);
-    } else go();
+    } else setTimeout(go, 0); // after the first render has filled the data
     ['ai-rank-list', 'ai-gap-list'].forEach(function (id) {
       $(id).addEventListener('click', function (e) {
         var li = e.target.closest('li[data-slug]'); if (!li || !li.dataset.slug) return;
