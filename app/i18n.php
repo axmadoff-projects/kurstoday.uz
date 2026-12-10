@@ -34,7 +34,7 @@ return [
         'ai_s_tie'    => 'Xuddi shu kurs yana {n} ta bankda.',
         'ai_s_gap'    => 'Eng yaxshi va eng yomon bank farqi {gap} so‘m — {amt} uchun {x}.',
         'ai_s_avg'    => 'Banklar {ccy} ni o‘rtacha MB kursidan {p}% {dir}.',
-        'ai_s_week'   => 'Bir haftada MB kursi {dir} {d} so‘mga ({p}%).',
+        'ai_s_week'   => 'Bir haftada MB kursi {d} so‘mga ({p}%) {dir}.',
         'ai_s_streak' => 'Kurs {n}-kun ketma-ket {dir}.',
         'ai_s_tie1'   => 'Xuddi shu kurs yana bitta bankda.',
         'ai_s_range'  => 'Bugungi MB kursi 30 kunlik diapazonda {pos}.',
