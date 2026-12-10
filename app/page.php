@@ -175,7 +175,7 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
               $ansHtml = preg_replace('~(' . implode('|', array_map(fn($b) => preg_quote($view->e($b), '~'), $hlBanks)) . ')~u', '<b class="hl-bank">$1</b>', $ansHtml);
           }
           $ansHtml = preg_replace('~(\d{1,3}(?:[\x{00A0}\x{202F} ]\d{3})*(?:,\d+)?[\x{00A0} ](?:сум|so‘m|so&#039;m))~u', '<b class="hl-rate">$1</b>', $ansHtml);
-        ?><p class="answer" data-label="<?= $view->e($view->lang === 'ru' ? 'Коротко на сегодня' : 'Bugun qisqacha') ?>"><?= $ansHtml ?></p><?php endif; ?>
+        ?><p class="answer m-sr" data-label="<?= $view->e($view->lang === 'ru' ? 'Коротко на сегодня' : 'Bugun qisqacha') ?>"><?= $ansHtml ?></p><?php endif; ?>
         <?php if ($ccys): $usd = $view->bestOf($first); ?>
         <ul class="hstat">
           <li><b data-count="<?= $nBanks ?>"><?= $nBanks ?></b> <?= $view->e($t['stat_banks']) ?></li>

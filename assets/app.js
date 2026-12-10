@@ -1059,3 +1059,8 @@
   render();
   convert();
 })();
+
+// Mobile: FAQ answers start closed (the text stays in the page).
+if (window.matchMedia && matchMedia('(max-width: 600px)').matches) {
+  document.querySelectorAll('.faq__item[open]').forEach(function (d) { d.open = false; });
+}

@@ -214,7 +214,7 @@ header('Cache-Control: no-cache');
         <?php foreach ($crumbs as $i => [$cn, $cu]): ?><?php if ($i < count($crumbs) - 1): ?><a href="<?= $e(substr($cu, strlen($site))) ?>"><?= $e($cn) ?></a><span aria-hidden="true">/</span><?php else: ?><span><?= $e($cn) ?></span><?php endif; ?><?php endforeach; ?>
       </nav>
       <h1><?= $e($h1) ?></h1>
-      <p class="bh__lead"><?= $e($lead) ?></p>
+      <p class="bh__lead m-sr"><?= $e($lead) ?></p>
       <p class="bh__upd"><span class="dot"></span><?= $e($t['updated']) ?> <?= $e($view->time($checked)) ?></p>
     </div>
   </section>
@@ -223,12 +223,13 @@ header('Cache-Control: no-cache');
 <?php if ($slug === null): ?>
     <section class="bk__sec">
       <h2><?= $ru ? 'Курс доллара во всех банках' : 'Barcha banklarda dollar kursi' ?></h2>
-      <div class="bt" role="table">
+      <div class="bt m-cut m-cut--t" role="table" id="bk-list">
         <div class="bt__h" role="row"><span role="columnheader"><?= $e($t['col_bank']) ?></span><span role="columnheader"><?= $e($t['col_buy']) ?>, USD</span><span role="columnheader"><?= $e($t['col_sell']) ?>, USD</span></div>
         <?php foreach ($all as $s => $nm): $u = $usd[$s] ?? null; ?>
         <a class="bt__r" role="row" href="<?= $pre ?>bank/<?= $s ?>/"><span role="cell"><?= $e($nm) ?></span><span role="cell" class="num"><?= $fmt($u['buy'] ?? null) ?></span><span role="cell" class="num"><?= $fmt($u['sell'] ?? null) ?></span></a>
         <?php endforeach; ?>
       </div>
+      <button type="button" class="m-more" data-cut="bk-list"><?= $e(str_replace('{n}', (string) count($all), $t['show_all'])) ?></button>
     </section>
 <?php else: ?>
     <ul class="ist bk__kpi">
@@ -291,9 +292,10 @@ header('Cache-Control: no-cache');
 
     <nav class="bk__sec bk__all" aria-label="<?= $ru ? 'Все банки' : 'Barcha banklar' ?>">
       <h2><?= $slug === null ? ($ru ? 'Банки по алфавиту' : 'Banklar alifbo bo‘yicha') : ($ru ? 'Курсы в других банках' : 'Boshqa banklarda kurslar') ?></h2>
-      <div class="bk__grid">
+      <div class="bk__grid m-cut" id="bk-all">
         <?php foreach ($all as $s => $nm): if ($s === $slug) continue; ?><a href="<?= $pre ?>bank/<?= $s ?>/"><?= $e($nm) ?></a><?php endforeach; ?>
       </div>
+      <button type="button" class="m-more" data-cut="bk-all"><?= $e(str_replace('{n}', (string) count($all), $t['show_all'])) ?></button>
     </nav>
   </div>
 </main>
@@ -309,6 +311,10 @@ header('Cache-Control: no-cache');
   <p>© <?= date('Y') ?> kurstoday.uz</p>
 </div></footer>
 <script>
+(function () { // mobile: "show all" buttons open cut lists; FAQ starts closed
+  document.addEventListener('click', function (e) { var b = e.target.closest('.m-more'); if (!b) return; document.getElementById(b.dataset.cut).classList.add('is-open'); b.remove(); });
+  if (matchMedia('(max-width: 600px)').matches) document.querySelectorAll('.faq__item[open]').forEach(function (d) { d.open = false; });
+})();
 (function () { // page view, same payload as assets/app.js
   if (!navigator.sendBeacon || /bot|headless/i.test(navigator.userAgent)) return;
   var sid = '', n = 1, ref = '';

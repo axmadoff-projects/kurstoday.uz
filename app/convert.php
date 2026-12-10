@@ -155,7 +155,7 @@ header('Cache-Control: no-cache');
         <?php foreach ($crumbs as $i => [$cn, $cu]): ?><?php if ($i < count($crumbs) - 1): ?><a href="<?= $e(substr($cu, strlen($site))) ?>"><?= $e($cn) ?></a><span aria-hidden="true">/</span><?php else: ?><span><?= $e($cn) ?></span><?php endif; ?><?php endforeach; ?>
       </nav>
       <h1><?= $e($h1) ?></h1>
-      <?php if ($lead !== ''): ?><p class="bh__lead"><?= $e($lead) ?></p><?php endif; ?>
+      <?php if ($lead !== ''): ?><p class="bh__lead m-sr"><?= $e($lead) ?></p><?php endif; ?>
       <p class="bh__upd"><span class="dot"></span><?= $e($t['updated']) ?> <?= $e($view->time($checked)) ?></p>
     </div>
   </section>
@@ -174,20 +174,22 @@ header('Cache-Control: no-cache');
 
     <section class="bk__sec">
       <h2 id="cv-h"><?= $ru ? "$L в каждом банке" : "Har bir bankda $L" ?></h2>
-      <div class="bt bt--cv" role="table" id="cv-t">
+      <div class="bt bt--cv m-cut m-cut--t" role="table" id="cv-t">
         <div class="bt__h" role="row"><span role="columnheader"><?= $e($t['col_bank']) ?></span><span role="columnheader"><?= $ru ? 'Вы заплатите' : 'Siz to‘laysiz' ?></span><span role="columnheader"><?= $ru ? 'Вы получите' : 'Siz olasiz' ?></span></div>
         <?php foreach ($sellers as $r): ?>
         <a class="bt__r" role="row" href="<?= $pre ?>bank/<?= $r['slug'] ?>/"><span role="cell"><?= $e($r['name']) ?></span><span role="cell" class="num"><?= $money($amt * $r['sell']) ?></span><span role="cell" class="num"><?= $r['buy'] !== null ? $money($amt * $r['buy']) : '—' ?></span></a>
         <?php endforeach; ?>
       </div>
+      <button type="button" class="m-more" data-cut="cv-t"><?= $e(str_replace('{n}', (string) count($sellers), $t['show_all'])) ?></button>
       <p class="bk__note"><?= $ru ? 'Сумма в сумах при наличном обмене в отделении, по курсу банка на ' : 'Filialda naqd almashtirishda so‘mdagi summa, bank kursi bo‘yicha: ' ?><?= $e($view->time($checked)) ?>.</p>
     </section>
 
     <nav class="bk__sec bk__all" aria-label="<?= $ru ? 'Популярные суммы' : 'Ommabop summalar' ?>">
       <h2><?= $ru ? 'Популярные суммы' : 'Ommabop summalar' ?></h2>
-      <div class="bk__grid">
+      <div class="bk__grid m-cut" id="cv-pop">
         <?php foreach (CV_AMOUNTS as $k => $list) foreach ($list as $a): if ($a === $amount && $k === $CV_CCY) continue; ?><a href="<?= $pre ?>konverter/<?= $a ?>-<?= strtolower($k) ?>/"><?= $e($ru ? $label($a, $k) . ' в сумах' : $label($a, $k) . ' necha so‘m') ?></a><?php endforeach; ?>
       </div>
+      <button type="button" class="m-more" data-cut="cv-pop"><?= $ru ? 'Все суммы' : 'Barcha summalar' ?></button>
     </nav>
 
     <?php if ($faq): ?>
@@ -229,6 +231,8 @@ header('Cache-Control: no-cache');
     var t = $('cv-t'), h = t.firstElementChild.outerHTML;
     t.innerHTML = h + s.map(function (b) { return '<a class="bt__r" role="row" href="' + pre + 'bank/' + b[0] + '/"><span role="cell">' + esc(b[1]) + '</span><span role="cell" class="num">' + money(a * b[3]) + '</span><span role="cell" class="num">' + (b[2] != null ? money(a * b[2]) : '—') + '</span></a>'; }).join('');
   }
+  document.addEventListener('click', function (e) { var b = e.target.closest('.m-more'); if (!b) return; $(b.dataset.cut).classList.add('is-open'); b.remove(); });
+  if (matchMedia('(max-width: 600px)').matches) document.querySelectorAll('.faq__item[open]').forEach(function (d) { d.open = false; });
   $('cv-a').addEventListener('input', run); $('cv-c').addEventListener('change', run);
   if (!navigator.sendBeacon || /bot|headless/i.test(navigator.userAgent)) return;
   var sid = '', n = 1, ref = '';

@@ -59,7 +59,7 @@ check($sm['sbank'] === 'Infinbank' && $sm['sell'] === 12110.0, 'summary: best se
 preg_match('#<script type="application/ld\+json">(.*?)</script>#s', $html, $ldm);
 $ldj = json_decode($ldm[1] ?? '', true);
 check(is_array($ldj) && in_array('FAQPage', array_column($ldj['@graph'], '@type'), true), 'JSON-LD parses and has FAQPage');
-check(str_contains($html, 'class="answer"') && str_contains($html, 'id="faq"') && str_contains($html, 'og:image'), 'answer, FAQ and og:image rendered');
+check(str_contains($html, 'class="answer') && str_contains($html, 'id="faq"') && str_contains($html, 'og:image'), 'answer, FAQ and og:image rendered');
 
 // Banks' own sites: expected USD buy/sell per fixture (real responses of 2026-12-09, trimmed).
 $siteCbu = ['USD' => 12101.96, 'EUR' => 13153.62, 'RUB' => 145.69, 'GBP' => 15732.55, 'KZT' => 26.33];
