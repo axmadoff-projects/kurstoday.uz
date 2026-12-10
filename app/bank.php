@@ -95,10 +95,15 @@ if ($slug === null) {
     $m = $R[$main];
     $gen = $t['ccy_gen'][$main] ?? $main;
     $n = $m['ns'];
-    $title = $ru ? "Курс {$gen} в $name сегодня, $dateShort | KursToday" : "$name {$gen} kursi bugun, $dateShort | KursToday";
+    // Short names for titles where the full one reads badly after a preposition.
+    $short = ['nbu' => $ru ? 'НБУ' : 'NBU'][$slug] ?? $name;
+    $title = $ru ? "Курс {$gen} в $short сегодня, $dateShort | KursToday" : "$short {$gen} kursi bugun, $dateShort | KursToday";
+    if (mb_strlen($title) > 60) { // long bank names: drop the date rather than cut the title
+        $title = $ru ? "Курс {$gen} в $short сегодня | KursToday" : "$short {$gen} kursi bugun | KursToday";
+    }
     $desc = $ru ? "Курс доллара, евро и рубля в $name на $dateShort: покупка и продажа. Сравнение с " . count($all) . " банками и курсом ЦБ, обновление каждые 30 минут."
                 : "$dateShort: {$name}’da dollar, yevro va rubl kursi — sotib olish va sotish. " . count($all) . " ta bank va MB kursi bilan solishtiring, har 30 daqiqada yangilanadi.";
-    $h1 = $ru ? "Курсы валют в $name сегодня" : "$name valyuta kurslari bugun";
+    $h1 = $ru ? "Курсы валют в $short сегодня" : "$short valyuta kurslari bugun";
     $me = $m['me'];
     $cb = $cbuRate($main);
     $lead = $ru

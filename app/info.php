@@ -71,6 +71,13 @@ header('Cache-Control: no-cache');
 <link rel="alternate" hreflang="x-default" href="<?= $site . $url(false) ?>">
 <link rel="icon" type="image/svg+xml" href="/logo/favicon.svg">
 <link rel="stylesheet" href="<?= $asset('style.css') ?>">
+<script type="application/ld+json"><?= json_encode(['@context' => 'https://schema.org', '@graph' => [
+  ['@type' => $page === 'about' ? 'AboutPage' : 'WebPage', '@id' => $site . $url($ru), 'url' => $site . $url($ru), 'name' => $title, 'description' => $desc, 'inLanguage' => $ru ? 'ru' : 'uz',
+   'isPartOf' => ['@type' => 'WebSite', 'url' => $site . '/', 'name' => 'KursToday']],
+  ['@type' => 'BreadcrumbList', 'itemListElement' => [
+    ['@type' => 'ListItem', 'position' => 1, 'name' => $ru ? 'Курсы валют' : 'Valyuta kurslari', 'item' => $site . ($ru ? '/ru/' : '/')],
+    ['@type' => 'ListItem', 'position' => 2, 'name' => $title, 'item' => $site . $url($ru)]]],
+]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?></script>
 </head>
 <?php
 $I = [ // icons per section: inline SVG paths (24x24, stroke)
