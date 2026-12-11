@@ -11,6 +11,7 @@ require __DIR__ . '/../app/Site.php';
 require __DIR__ . '/../app/Stats.php';
 require __DIR__ . '/../app/Auth.php';
 require __DIR__ . '/../app/Support.php';
+require __DIR__ . '/../app/Channel.php';
 $config = require __DIR__ . '/../app/config.php';
 
 header('Content-Type: text/html; charset=utf-8');
@@ -32,6 +33,7 @@ const PAGES = [
     'rates'    => 'Курсы вручную',
     'blocks'   => 'Блоки сайта',
     'support'  => 'Чат поддержки',
+    'channel'  => 'Telegram-канал',
     'settings' => 'Настройки',
     'system'   => 'Система',
     'logs'     => 'Логи',
@@ -182,6 +184,65 @@ if ($action === 'save_settings') {
     go('settings');
 }
 
+if (($_GET['p'] ?? '') === 'channel' && isset($_GET['img'])) {
+    $chn = Channel::fromConfig($config);
+    $kind = array_key_exists($_GET['img'], Channel::KINDS) ? $_GET['img'] : 'top';
+    $ccy = in_array($_GET['ccy'] ?? '', Channel::CCYS, true) ? $_GET['ccy'] : 'USD';
+    $lang = ($_GET['lang'] ?? '') === 'uz' ? 'uz' : 'ru';
+    try {
+        $png = $chn->image($kind, $ccy, $lang);
+        header('Content-Type: image/png');
+        header('Cache-Control: no-store');
+        echo $png;
+    } catch (Throwable $e) {
+        http_response_code(500);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo $e->getMessage();
+    }
+    exit;
+}
+if (in_array($action, ['channel_save', 'channel_send'], true)) {
+    $chn = Channel::fromConfig($config);
+    $cs = $chn->settings();
+    try {
+        if ($action === 'channel_save') {
+            $chat = trim((string) ($_POST['chat'] ?? ''));
+            if ($chat !== '' && !preg_match('~^(@[A-Za-z0-9_]{5,32}|-100\d{6,15})$~', $chat)) {
+                $chat = preg_replace('~^https?://t\.me/~', '@', $chat);
+                if (!preg_match('~^@[A-Za-z0-9_]{5,32}$~', $chat)) {
+                    throw new RuntimeException('Канал укажите как @имя_канала (или ссылку t.me/имя_канала).');
+                }
+            }
+            $cs['chat'] = $chat;
+            $cs['lang'] = ($_POST['lang'] ?? '') === 'uz' ? 'uz' : 'ru';
+            $cs['on'] = isset($_POST['on']);
+            $sched = [];
+            foreach ((array) ($_POST['s_time'] ?? []) as $i => $tm) {
+                $kind = (string) ($_POST['s_kind'][$i] ?? '');
+                if (!preg_match('~^([01]\d|2[0-3]):(00|30)$~', (string) $tm) || !array_key_exists($kind, Channel::KINDS)) {
+                    continue;
+                }
+                $ccy = in_array($_POST['s_ccy'][$i] ?? '', Channel::CCYS, true) ? $_POST['s_ccy'][$i] : 'USD';
+                $sched[$tm . $kind . $ccy] = ['time' => $tm, 'kind' => $kind, 'ccy' => $ccy];
+            }
+            ksort($sched);
+            $cs['schedule'] = array_values($sched);
+            $chn->save($cs);
+            logAction($store, 'Telegram-канал: настройки (' . ($cs['on'] ? 'автопостинг включён, ' : 'автопостинг выключен, ') . count($cs['schedule']) . ' постов в день)');
+            flash('Сохранено.' . ($cs['on'] && $cs['schedule'] ? ' Посты будут выходить по расписанию.' : ''));
+        } else {
+            $kind = array_key_exists($_POST['kind'] ?? '', Channel::KINDS) ? $_POST['kind'] : 'top';
+            $ccy = in_array($_POST['ccy'] ?? '', Channel::CCYS, true) ? $_POST['ccy'] : 'USD';
+            $lang = ($_POST['lang'] ?? '') === 'uz' ? 'uz' : 'ru';
+            $chn->send($kind, $ccy, $lang);
+            logAction($store, 'Telegram-канал: опубликован пост «' . Channel::KINDS[$kind] . '» ' . $ccy . ' ' . strtoupper($lang));
+            flash('Пост опубликован в канале ' . $cs['chat'] . '.');
+        }
+    } catch (Throwable $e) {
+        flash($e->getMessage() . Channel::channelHint($e->getMessage()), 'err');
+    }
+    go('channel', '&lang=' . urlencode((string) ($_POST['lang'] ?? $cs['lang'])) . '&ccy=' . urlencode((string) ($_POST['ccy'] ?? 'USD')));
+}
 if (in_array($action, ['support_save', 'support_connect', 'support_test', 'support_reset', 'support_clear'], true)) {
     $sup = new Support($store, $storage);
     $ss = $sup->settings();
@@ -239,6 +300,7 @@ match ($page) {
     'rates'    => pageRates($raw, $ov, $names, $csrf),
     'blocks'   => pageBlocks($settings, $csrf),
     'support'  => pageSupport(new Support($store, $storage), $csrf),
+    'channel'  => pageChannel(Channel::fromConfig($config), new Support($store, $storage), $csrf),
     'settings' => pageSettings($settings, $csrf),
     'system'   => pageSystem($raw, $store, $names, $storage),
     'logs'     => pageLogs(new Support($store, $storage), $store, $storage),
@@ -305,6 +367,7 @@ function icon(string $id): string
         'visits'   => '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 0 1 0 7M21 20c0-2.6-1.6-4.8-4-5.6"/>',
         'rates'    => '<path d="M5 9h12l-3-3M19 15H7l3 3"/>',
         'blocks'   => '<path d="M4 5h16M4 12h16M4 19h10"/>',
+        'channel'  => '<path d="M21 4L3 11l6 2.5L17 8l-6 7 7 5z"/>',
         'support'  => '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
         'settings' => '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
         'logs'     => '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7"/>',
@@ -918,6 +981,69 @@ function pageBlocks(array $s, string $csrf): void
     </script>
 <?php }
 
+function pageChannel(Channel $chn, Support $sup, string $csrf): void
+{
+    $s = $chn->settings();
+    $lang = in_array($_GET['lang'] ?? '', ['ru', 'uz'], true) ? $_GET['lang'] : $s['lang'];
+    $ccy = in_array($_GET['ccy'] ?? '', Channel::CCYS, true) ? $_GET['ccy'] : 'USD';
+    $bot = $sup->settings();
+    $gd = Channel::gdReady();
+    $sched = $s['schedule'] ?: [['time' => '09:00', 'kind' => 'cbu', 'ccy' => 'USD'], ['time' => '10:00', 'kind' => 'top', 'ccy' => 'USD'], ['time' => '14:00', 'kind' => 'table', 'ccy' => 'USD'], ['time' => '18:00', 'kind' => 'top', 'ccy' => 'USD']];
+    $slots = [];
+    for ($h = 6; $h <= 23; $h++) { foreach (['00', '30'] as $m) { $slots[] = sprintf('%02d:%s', $h, $m); } }
+    $posts = array_values(array_filter($sup->logLines(300), fn($r) => str_starts_with($r['x'], 'Канал:')));
+    $q = fn($k) => '?p=channel&img=' . $k . '&ccy=' . $ccy . '&lang=' . $lang . '&t=' . time();
+    ?>
+    <header class="head"><div><h1>Telegram-канал</h1><p class="muted">Посты с курсами публикуются в канал автоматически по расписанию (сразу после обновления курсов) или вручную кнопкой. Публикует тот же бот, что и чат поддержки.</p></div></header>
+    <section class="kpis">
+      <div class="kpi <?= $bot['token'] ? 'kpi--good' : 'kpi--bad' ?>"><span>Бот</span><b><?= $bot['bot'] ? '@' . h($bot['bot']) : '—' ?></b><em><?= $bot['token'] ? 'должен быть админом канала' : 'подключите в «Чат поддержки»' ?></em></div>
+      <div class="kpi <?= $s['chat'] ? 'kpi--good' : 'kpi--bad' ?>"><span>Канал</span><b><?= $s['chat'] ? h($s['chat']) : '—' ?></b><em><?= $s['chat'] ? 'язык постов: ' . ($s['lang'] === 'ru' ? 'русский' : 'узбекский') : 'не указан' ?></em></div>
+      <div class="kpi <?= $s['on'] && $s['schedule'] ? 'kpi--good' : '' ?>"><span>Автопостинг</span><b><?= $s['on'] && $s['schedule'] ? count($s['schedule']) . ' в день' : 'Выключен' ?></b><em><?= $s['on'] && $s['schedule'] ? h(implode(', ', array_column($s['schedule'], 'time'))) : 'включите ниже' ?></em></div>
+      <div class="kpi <?= $gd ? 'kpi--good' : 'kpi--bad' ?>"><span>Картинки</span><b><?= $gd ? 'Работают' : 'Нет GD' ?></b><em><?= $gd ? 'PHP GD установлен' : 'установите php8.3-gd; пока только текст' ?></em></div>
+    </section>
+
+    <section class="card">
+      <div class="card__h"><h2>Варианты постов</h2>
+        <nav class="seg"><?php foreach (Channel::CCYS as $c): ?><a href="?p=channel&ccy=<?= $c ?>&lang=<?= $lang ?>"<?= $c === $ccy ? ' aria-current="page"' : '' ?>><?= $c ?></a><?php endforeach; ?><?php foreach (['ru' => 'RU', 'uz' => 'UZ'] as $l => $lb): ?><a href="?p=channel&ccy=<?= $ccy ?>&lang=<?= $l ?>"<?= $l === $lang ? ' aria-current="page"' : '' ?>><?= $lb ?></a><?php endforeach; ?></nav></div>
+      <div class="posts">
+      <?php foreach (Channel::KINDS as $k => $name): ?>
+        <form method="post" class="post">
+          <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="kind" value="<?= $k ?>"><input type="hidden" name="ccy" value="<?= $ccy ?>"><input type="hidden" name="lang" value="<?= $lang ?>">
+          <b><?= h($name) ?></b>
+          <?php if ($k === 'text' || !$gd): ?><div class="post__txt"><?= strip_tags($chn->text($ccy, $lang), '<b><i><pre><a>') ?></div>
+          <?php else: ?><a href="<?= h($q($k)) ?>" target="_blank"><img src="<?= h($q($k)) ?>" alt="" loading="lazy"></a>
+            <details><summary>Подпись к картинке</summary><div class="post__txt"><?= strip_tags($chn->caption($k, $ccy, $lang), '<b><i><a>') ?></div></details><?php endif; ?>
+          <button class="btn btn--sm" name="action" value="channel_send" onclick="return confirm('Опубликовать этот пост в канал <?= h($s['chat'] ?: '(не указан)') ?> сейчас?')"<?= $s['chat'] && $bot['token'] ? '' : ' disabled' ?>>Опубликовать сейчас</button>
+        </form>
+      <?php endforeach; ?>
+      </div>
+    </section>
+
+    <form method="post" class="card form">
+      <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
+      <h2>Канал и расписание</h2>
+      <label>Канал<small>@имя канала. Добавьте бота @<?= h($bot['bot'] ?: '...') ?> в администраторы канала с правом «Публикация сообщений».</small>
+        <input class="in" name="chat" value="<?= h($s['chat']) ?>" placeholder="@kurstoday_uz"></label>
+      <label>Язык постов<select class="in" name="lang"><option value="ru"<?= $s['lang'] === 'ru' ? ' selected' : '' ?>>Русский</option><option value="uz"<?= $s['lang'] === 'uz' ? ' selected' : '' ?>>O‘zbekcha</option></select></label>
+      <div><b>Расписание</b> <small class="muted">время Ташкента; посты выходят сразу после обновления курсов в :00 и :30</small>
+        <div class="sched" id="sched">
+        <?php foreach (array_merge($sched, [['time' => '', 'kind' => 'top', 'ccy' => 'USD']]) as $it): ?>
+          <div class="sched__row">
+            <select class="in" name="s_time[]"><option value="">— убрать —</option><?php foreach ($slots as $sl): ?><option<?= $sl === $it['time'] ? ' selected' : '' ?>><?= $sl ?></option><?php endforeach; ?></select>
+            <select class="in" name="s_kind[]"><?php foreach (Channel::KINDS as $k => $n): ?><option value="<?= $k ?>"<?= $k === $it['kind'] ? ' selected' : '' ?>><?= h($n) ?></option><?php endforeach; ?></select>
+            <select class="in" name="s_ccy[]"><?php foreach (Channel::CCYS as $c): ?><option<?= $c === ($it['ccy'] ?? 'USD') ? ' selected' : '' ?>><?= $c ?></option><?php endforeach; ?></select>
+          </div>
+        <?php endforeach; ?>
+        </div>
+        <button type="button" class="btn btn--line btn--sm" onclick="var r=document.querySelector('#sched .sched__row:last-child');var c=r.cloneNode(true);c.querySelector('select').value='';r.after(c)">+ Добавить время</button>
+      </div>
+      <label class="row-sw"><span class="sw"><input type="checkbox" name="on" value="1"<?= $s['on'] ? ' checked' : '' ?>><i></i></span> Публиковать по расписанию автоматически</label>
+      <div class="bar"><button class="btn" name="action" value="channel_save">Сохранить</button><span class="muted">«Утренний обзор» показывает все валюты, поле валюты для него не важно.</span></div>
+    </form>
+
+    <?php if ($posts): ?><section class="card"><div class="card__h"><h2>Публикации и ошибки</h2><a class="more-l" href="?p=logs&src=chat">все логи →</a></div><?= logList(array_slice($posts, 0, 15)) ?></section><?php endif; ?>
+<?php }
+
 function pageSupport(Support $sup, string $csrf): void
 {
     $s = $sup->settings();
@@ -1211,6 +1337,16 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--blue); }
 .btn--sm { padding: 8px 16px; box-shadow: none; }
 a.btn { text-decoration: none; display: inline-block; }
 .btn--danger { background: var(--red); box-shadow: none; }
+.btn[disabled] { opacity: .45; cursor: not-allowed; }
+.posts { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+.post { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: #fafcff; }
+.post img { width: 100%; border-radius: 10px; display: block; box-shadow: 0 6px 18px -10px rgba(14,26,51,.4); }
+.post__txt { white-space: pre-wrap; font-size: 12.5px; line-height: 1.5; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; max-height: 340px; overflow: auto; }
+.post__txt pre { font-size: 11px; margin: 4px 0; white-space: pre; }
+.post details summary { cursor: pointer; font-size: 12.5px; color: var(--blue); font-weight: 700; }
+.post .btn { margin-top: auto; }
+.sched { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.sched__row { display: grid; grid-template-columns: 140px minmax(0, 1fr) 100px; gap: 8px; }
 .btn--danger:hover { box-shadow: 0 8px 20px rgba(217,58,58,.3); }
 .danger { border-color: #f3d4d4; }
 .diag { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }

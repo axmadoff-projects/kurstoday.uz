@@ -1,0 +1,530 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/Store.php';
+require_once __DIR__ . '/View.php';
+require_once __DIR__ . '/Support.php';
+require_once __DIR__ . '/Site.php';
+
+/**
+ * Rate posts for the Telegram channel: a picture (drawn with GD) with a short caption, or a text post.
+ * Sent by the support bot (it must be an admin of the channel), on a schedule from cron or by hand from the admin panel.
+ *
+ * storage/channel.json  chat (@name or id), lang (ru|uz), on, schedule [{time:"09:30", kind:"top", ccy:"USD"}], sent {"Y-m-d H:i kind": message_id}
+ */
+final class Channel
+{
+    public const KINDS = [
+        'top'   => 'Карточка: где выгоднее купить и продать (топ-5)',
+        'table' => 'Таблица всех банков',
+        'cbu'   => 'Утренний обзор: курс ЦБ и лучшие курсы',
+        'text'  => 'Только текст (таблица в сообщении)',
+    ];
+    public const CCYS = ['USD', 'EUR', 'RUB'];
+
+    private const W = 1080;
+    private string $fonts;
+    private array $c = [];
+
+    public function __construct(private array $config, private Store $store, private Support $sup)
+    {
+        $this->fonts = __DIR__ . '/fonts/';
+    }
+
+    public static function fromConfig(array $config): self
+    {
+        $store = new Store($config['storage']);
+        return new self($config, $store, new Support($store, $config['storage']));
+    }
+
+    public function settings(): array
+    {
+        return ($this->store->load('channel') ?? []) + ['chat' => '', 'lang' => 'ru', 'on' => false, 'schedule' => [], 'sent' => [], 'last' => null];
+    }
+
+    public function save(array $s): void { $this->store->save($s, 'channel'); }
+
+    public static function gdReady(): bool { return function_exists('imagettftext') && function_exists('imagepng'); }
+
+    // ---------- data ----------
+
+    private function view(string $lang): View
+    {
+        $t = (require __DIR__ . '/i18n.php')[$lang];
+        $data = $this->store->load() ?? [];
+        $data = Site::applyOverrides($data, $this->store->load('overrides'));
+        return new View($lang, $t, $this->config, $data);
+    }
+
+    private static function short(string $slug, string $name, string $lang): string
+    {
+        return match ($slug) {
+            'nbu' => $lang === 'ru' ? 'НБУ' : 'NBU',
+            'sanoat-qurilish-bank' => 'SQB',
+            default => $name,
+        };
+    }
+
+    /** Best banks to buy the currency (lowest sell) and to sell it (highest buy). */
+    private function best(View $v, string $ccy, int $n): array
+    {
+        $rows = $v->banks($ccy);
+        $buy = array_values(array_filter($rows, fn($b) => $b['sell'] !== null));
+        usort($buy, fn($a, $b) => $a['sell'] <=> $b['sell'] ?: strnatcasecmp($a['name'], $b['name']));
+        $sell = array_values(array_filter($rows, fn($b) => $b['buy'] !== null));
+        usort($sell, fn($a, $b) => $b['buy'] <=> $a['buy'] ?: strnatcasecmp($a['name'], $b['name']));
+        $tie = fn(array $list, string $k) => count(array_filter($list, fn($b) => $b[$k] === ($list[0][$k] ?? null)));
+        return [
+            'buy' => array_slice($buy, 0, $n), 'sell' => array_slice($sell, 0, $n), 'all' => $rows,
+            'buyTie' => $tie($buy, 'sell'), 'sellTie' => $tie($sell, 'buy'), 'count' => count($rows),
+        ];
+    }
+
+    private function cbuOf(View $v, string $ccy): ?array
+    {
+        $c = $v->cbu()[$ccy] ?? null;
+        return $c ? ['rate' => $c['rate'] / max(1, $c['nominal']), 'diff' => (float) $c['diff'] / max(1, $c['nominal']), 'nominal' => (int) $c['nominal']] : null;
+    }
+
+    private static function L(string $lang): array
+    {
+        return $lang === 'ru' ? [
+            'ccy' => ['USD' => 'доллара', 'EUR' => 'евро', 'RUB' => 'рубля'],
+            'title_top' => 'Курс %s в банках', 'title_table' => 'Курс %s во всех банках', 'title_cbu' => 'Курсы валют на сегодня',
+            'buy_h' => 'Где купить дешевле', 'sell_h' => 'Где продать дороже', 'bank' => 'Банк', 'buy' => 'Покупка', 'sell' => 'Продажа',
+            'cbu' => 'Курс ЦБ', 'cbu_short' => 'ЦБ', 'more' => 'и ещё %d с тем же курсом', 'footer' => 'Все банки, конвертер и карта отделений',
+            'best_buy' => 'Купить дешевле', 'best_sell' => 'Продать дороже', 'updated' => 'обновлено',
+            'cap_buy' => 'Купить выгоднее всего', 'cap_sell' => 'Продать выгоднее всего', 'cap_all' => 'Все банки (%d), конвертер и карта отделений',
+            'cap_note' => 'Курс может меняться в течение дня, уточняйте в банке.', 'cap_sub' => 'Подписаться', 'same' => '+ ещё %d', 'banks_n' => 'банков',
+            'months' => ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'],
+        ] : [
+            'ccy' => ['USD' => 'dollar', 'EUR' => 'yevro', 'RUB' => 'rubl'],
+            'title_top' => 'Banklarda %s kursi', 'title_table' => 'Barcha banklarda %s kursi', 'title_cbu' => 'Bugungi valyuta kurslari',
+            'buy_h' => 'Qayerda arzon sotib olish', 'sell_h' => 'Qayerda qimmat sotish', 'bank' => 'Bank', 'buy' => 'Sotib olish', 'sell' => 'Sotish',
+            'cbu' => 'MB kursi', 'cbu_short' => 'MB', 'more' => 'yana %d ta bank shu kursda', 'footer' => 'Barcha banklar, konverter va filiallar xaritasi',
+            'best_buy' => 'Arzon sotib olish', 'best_sell' => 'Qimmat sotish', 'updated' => 'yangilandi',
+            'cap_buy' => 'Eng arzon sotib olish', 'cap_sell' => 'Eng qimmat sotish', 'cap_all' => 'Barcha banklar (%d), konverter va filiallar xaritasi',
+            'cap_note' => 'Kurs kun davomida o‘zgarishi mumkin, bankdan aniqlang.', 'cap_sub' => 'Obuna bo‘lish', 'same' => '+ yana %d', 'banks_n' => 'bank',
+            'months' => ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'],
+        ];
+    }
+
+    private static function num(float $v, int $dec = 0): string { return number_format($v, $dec, ',', ' '); }
+    private static function rate(float $v): string { return self::num($v, fmod($v, 1.0) == 0.0 ? 0 : 2); }
+
+    private function stamp(View $v, string $lang): array
+    {
+        $tz = new DateTimeZone('Asia/Tashkent');
+        $now = new DateTimeImmutable('now', $tz);
+        $at = isset($v->data['banks_updated']) ? (new DateTimeImmutable($v->data['banks_updated']))->setTimezone($tz) : $now;
+        $m = self::L($lang)['months'][(int) $now->format('n') - 1];
+        $date = $lang === 'ru' ? $now->format('j') . ' ' . $m . ' ' . $now->format('Y') : $now->format('j') . '-' . $m . ', ' . $now->format('Y');
+        return [$date, $at->format('H:i'), $now->format('d.m.Y')];
+    }
+
+    private function site(string $lang, string $path = ''): string
+    {
+        return rtrim($this->config['site_url'], '/') . ($lang === 'ru' ? '/ru/' : '/') . $path . '?utm_source=telegram&amp;utm_medium=channel';
+    }
+
+    // ---------- captions and text ----------
+
+    public function caption(string $kind, string $ccy, string $lang): string
+    {
+        $v = $this->view($lang);
+        $L = self::L($lang);
+        [$date, $time, $dmy] = $this->stamp($v, $lang);
+        $h = fn($s) => htmlspecialchars((string) $s, ENT_NOQUOTES);
+        $sub = $this->subLine($lang);
+        if ($kind === 'cbu') {
+            $out = '🗓 <b>' . $h($L['title_cbu']) . ' · ' . $dmy . "</b>\n\n";
+            foreach (self::CCYS as $c) {
+                $cb = $this->cbuOf($v, $c);
+                $b = $this->best($v, $c, 1);
+                if (!$cb) continue;
+                $out .= self::flag($c) . ' <b>' . $c . '</b>  ' . $L['cbu_short'] . ' ' . self::rate($cb['rate']) . ' ' . self::arrow($cb['diff']);
+                if ($b['buy'] && $b['sell']) {
+                    $out .= "\n    " . $h($L['best_buy']) . ': <b>' . self::rate($b['buy'][0]['sell']) . '</b> · ' . $h($L['best_sell']) . ': <b>' . self::rate($b['sell'][0]['buy']) . '</b>';
+                }
+                $out .= "\n";
+            }
+            return $out . "\n📊 <a href=\"" . $this->site($lang) . '">' . $h(sprintf($L['cap_all'], $v->bankCount())) . "</a>\n" . $sub;
+        }
+        $b = $this->best($v, $ccy, 1);
+        $cb = $this->cbuOf($v, $ccy);
+        $title = sprintf($kind === 'table' ? $L['title_table'] : $L['title_top'], $L['ccy'][$ccy]);
+        $out = self::flag($ccy) . ' <b>' . $h($title) . "</b>\n📆 " . $dmy . ' · 🕑 ' . $time . "\n\n";
+        if ($b['buy']) {
+            $out .= '🟢 ' . $h($L['cap_buy']) . ': <b>' . $h(self::short($b['buy'][0]['slug'], $b['buy'][0]['name'], $lang)) . ' — ' . self::rate($b['buy'][0]['sell']) . '</b>' . ($b['buyTie'] > 1 ? ' ' . $h(sprintf($L['same'], $b['buyTie'] - 1)) : '') . "\n";
+        }
+        if ($b['sell']) {
+            $out .= '🔵 ' . $h($L['cap_sell']) . ': <b>' . $h(self::short($b['sell'][0]['slug'], $b['sell'][0]['name'], $lang)) . ' — ' . self::rate($b['sell'][0]['buy']) . '</b>' . ($b['sellTie'] > 1 ? ' ' . $h(sprintf($L['same'], $b['sellTie'] - 1)) : '') . "\n";
+        }
+        if ($cb) {
+            $out .= '🏛 ' . $h($L['cbu']) . ': ' . self::rate($cb['rate']) . ' ' . self::arrow($cb['diff']) . "\n";
+        }
+        return $out . "\n📊 <a href=\"" . $this->site($lang, strtolower($ccy) . '/') . '">' . $h(sprintf($L['cap_all'], $b['count'])) . "</a>\n" . $sub . "\n<i>" . $h($L['cap_note']) . '</i>';
+    }
+
+    /** Text-only post: a monospace table that reads well on a phone. */
+    public function text(string $ccy, string $lang): string
+    {
+        $v = $this->view($lang);
+        $L = self::L($lang);
+        [$date, $time, $dmy] = $this->stamp($v, $lang);
+        $h = fn($s) => htmlspecialchars((string) $s, ENT_NOQUOTES);
+        $rows = $v->banks($ccy);
+        usort($rows, fn($a, $b) => ($a['sell'] ?? INF) <=> ($b['sell'] ?? INF) ?: strnatcasecmp($a['name'], $b['name']));
+        $minSell = min(array_map(fn($b) => $b['sell'] ?? INF, $rows) ?: [INF]);
+        $maxBuy = max(array_map(fn($b) => $b['buy'] ?? -INF, $rows) ?: [-INF]);
+        $pad = fn(string $s, int $w, bool $left = true) => $left ? $s . str_repeat(' ', max(0, $w - mb_strlen($s))) : str_repeat(' ', max(0, $w - mb_strlen($s))) . $s;
+        $tbl = $pad($L['bank'], 14) . $pad($L['buy'] === 'Покупка' ? 'Покуп.' : 'Olish', 8, false) . $pad($L['sell'] === 'Продажа' ? 'Прод.' : 'Sotish', 8, false) . "\n";
+        foreach (array_slice($rows, 0, 15) as $b) {
+            $name = mb_strimwidth(self::short($b['slug'], $b['name'], $lang), 0, 13, '…');
+            $buy = $b['buy'] !== null ? self::num($b['buy']) . ($b['buy'] == $maxBuy ? '•' : ' ') : '—  ';
+            $sell = $b['sell'] !== null ? self::num($b['sell']) . ($b['sell'] == $minSell ? '•' : ' ') : '—  ';
+            $tbl .= $pad($name, 14) . $pad($buy, 8, false) . $pad($sell, 8, false) . "\n";
+        }
+        $cb = $this->cbuOf($v, $ccy);
+        $title = sprintf($L['title_top'], $L['ccy'][$ccy]);
+        return self::flag($ccy) . ' <b>' . $h($title) . "</b>\n📆 " . $dmy . ' · 🕑 ' . $time . ($cb ? "\n🏛 " . $h($L['cbu']) . ': <b>' . self::rate($cb['rate']) . '</b> ' . self::arrow($cb['diff']) : '') . "\n\n"
+            . '<pre>' . $h(rtrim($tbl)) . "</pre>\n"
+            . '• ' . $h($lang === 'ru' ? 'лучший курс' : 'eng yaxshi kurs') . "\n\n"
+            . '📊 <a href="' . $this->site($lang, strtolower($ccy) . '/') . '">' . $h(sprintf($L['cap_all'], count($rows))) . "</a>\n" . $this->subLine($lang);
+    }
+
+    private function subLine(string $lang): string
+    {
+        $tg = (string) (($this->store->load('settings') ?? [])['telegram_url'] ?? '');
+        return $tg !== '' ? '👉 <a href="' . htmlspecialchars($tg) . '">' . (self::L($lang)['cap_sub']) . '</a>' : '';
+    }
+
+    private static function flag(string $c): string { return ['USD' => '🇺🇸', 'EUR' => '🇪🇺', 'RUB' => '🇷🇺', 'GBP' => '🇬🇧', 'KZT' => '🇰🇿', 'CNY' => '🇨🇳'][$c] ?? '💱'; }
+    private static function arrow(float $d): string { return abs($d) < 0.005 ? '' : ($d > 0 ? '🔺 +' . self::rate(round($d, 2)) : '🔻 −' . self::rate(round(abs($d), 2))); }
+
+    // ---------- pictures ----------
+
+    /** PNG bytes of a post picture. */
+    public function image(string $kind, string $ccy, string $lang): string
+    {
+        if (!self::gdReady()) {
+            throw new RuntimeException('На сервере нет PHP-расширения GD (картинки). Установите php8.3-gd или используйте текстовый пост.');
+        }
+        $v = $this->view($lang);
+        $im = match ($kind) {
+            'table' => $this->drawTable($v, $ccy, $lang),
+            'cbu' => $this->drawCbu($v, $lang),
+            default => $this->drawTop($v, $ccy, $lang),
+        };
+        ob_start();
+        imagepng($im, null, 6);
+        imagedestroy($im);
+        return (string) ob_get_clean();
+    }
+
+    private function col($im, string $hex, int $alpha = 0): int
+    {
+        $k = $hex . '/' . $alpha;
+        return $this->c[$k] ??= imagecolorallocatealpha($im, hexdec(substr($hex, 1, 2)), hexdec(substr($hex, 3, 2)), hexdec(substr($hex, 5, 2)), $alpha);
+    }
+
+    private function font(int $w): string { return $this->fonts . ($w >= 800 ? 'Manrope_800ExtraBold.ttf' : ($w >= 700 ? 'Manrope_700Bold.ttf' : 'Manrope_500Medium.ttf')); }
+
+    private function tw(string $s, float $px, int $w): int
+    {
+        $b = imagettfbbox($px * 0.75, 0, $this->font($w), $s);
+        return (int) abs($b[2] - $b[0]);
+    }
+
+    /** Text with its baseline at y; align l|r|c relative to x. Long text is cut to maxW with an ellipsis. */
+    private function txt($im, string $s, float $px, int $w, int $x, int $y, string $color, string $align = 'l', int $maxW = 0, int $alpha = 0): int
+    {
+        if ($maxW > 0 && $this->tw($s, $px, $w) > $maxW) {
+            while (mb_strlen($s) > 1 && $this->tw($s . '…', $px, $w) > $maxW) {
+                $s = mb_substr($s, 0, -1);
+            }
+            $s = rtrim($s) . '…';
+        }
+        $tw = $this->tw($s, $px, $w);
+        $xx = $align === 'r' ? $x - $tw : ($align === 'c' ? $x - intdiv($tw, 2) : $x);
+        imagettftext($im, $px * 0.75, 0, $xx, $y, $this->col($im, $color, $alpha), $this->font($w), $s);
+        return $tw;
+    }
+
+    private function rrect($im, int $x1, int $y1, int $x2, int $y2, int $r, int $color): void
+    {
+        imagefilledrectangle($im, $x1 + $r, $y1, $x2 - $r, $y2, $color);
+        imagefilledrectangle($im, $x1, $y1 + $r, $x2, $y2 - $r, $color);
+        foreach ([[$x1 + $r, $y1 + $r], [$x2 - $r, $y1 + $r], [$x1 + $r, $y2 - $r], [$x2 - $r, $y2 - $r]] as [$cx, $cy]) {
+            imagefilledellipse($im, $cx, $cy, $r * 2, $r * 2, $color);
+        }
+    }
+
+    private function canvas(int $h)
+    {
+        $this->c = [];
+        $im = imagecreatetruecolor(self::W, $h);
+        imagealphablending($im, true);
+        imageantialias($im, true);
+        imagefilledrectangle($im, 0, 0, self::W, $h, $this->col($im, '#f2f5fc'));
+        return $im;
+    }
+
+    /** Brand header: navy-to-blue gradient, logo, title, date line, CBU chip. Returns its height. */
+    private function header($im, string $title, string $sub, ?string $chip, int $h = 300): int
+    {
+        for ($x = 0; $x < self::W; $x++) {
+            $t = $x / self::W;
+            $r = (int) (7 + (22 - 7) * $t); $g = (int) (26 + (82 - 26) * $t); $b = (int) (92 + (240 - 92) * $t);
+            imageline($im, $x, 0, $x, $h, imagecolorallocate($im, $r, $g, $b));
+        }
+        // faint grid like the site's panels
+        $grid = $this->col($im, '#ffffff', 118);
+        for ($x = 0; $x < self::W; $x += 36) { imageline($im, $x, 0, $x, $h, $grid); }
+        for ($y = 0; $y < $h; $y += 36) { imageline($im, 0, $y, self::W, $y, $grid); }
+        $logo = __DIR__ . '/../logo/icon-192.png';
+        if (is_file($logo) && ($lg = @imagecreatefrompng($logo))) {
+            imagecopyresampled($im, $lg, 60, 56, 0, 0, 76, 76, imagesx($lg), imagesy($lg));
+            imagedestroy($lg);
+        }
+        $this->txt($im, 'KursToday', 34, 800, 154, 92, '#ffffff');
+        $this->txt($im, 'kurstoday.uz', 24, 500, 155, 126, '#ffffff', 'l', 0, 40);
+        if ($chip) {
+            $cw = $this->tw($chip, 26, 700) + 44;
+            $this->rrect($im, self::W - 60 - $cw, 66, self::W - 60, 120, 27, $this->col($im, '#ffffff'));
+            $this->txt($im, $chip, 26, 800, self::W - 60 - intdiv($cw, 2), 103, '#1652f0', 'c');
+        }
+        $this->txt($im, $title, 58, 800, 60, 216, '#ffffff', 'l', self::W - 120);
+        $this->txt($im, $sub, 28, 500, 62, 262, '#ffffff', 'l', 0, 30);
+        return $h;
+    }
+
+    private function footer($im, int $y, string $lang): void
+    {
+        $L = self::L($lang);
+        $this->txt($im, $L['footer'], 26, 500, 60, $y, '#6b7891');
+        $this->txt($im, 'kurstoday.uz', 30, 800, self::W - 60, $y, '#1652f0', 'r');
+    }
+
+    private function triangle($im, int $x, int $y, bool $up, string $color): void
+    {
+        $pts = $up ? [$x, $y - 14, $x - 9, $y, $x + 9, $y] : [$x, $y, $x - 9, $y - 14, $x + 9, $y - 14];
+        imagefilledpolygon($im, $pts, $this->col($im, $color));
+    }
+
+    private function drawTop(View $v, string $ccy, string $lang)
+    {
+        $L = self::L($lang);
+        [$date, $time] = $this->stamp($v, $lang);
+        $b = $this->best($v, $ccy, 5);
+        $cb = $this->cbuOf($v, $ccy);
+        $im = $this->canvas(1350);
+        $this->header($im, sprintf($L['title_top'], $L['ccy'][$ccy]), $date . ' · ' . $L['updated'] . ' ' . $time, $cb ? $L['cbu_short'] . ' ' . self::rate($cb['rate']) : null);
+        $y = 350;
+        foreach ([['buy', 'sell', $L['buy_h'], '#12a150', $b['buyTie']], ['sell', 'buy', $L['sell_h'], '#1652f0', $b['sellTie']]] as [$list, $key, $head, $accent, $tie]) {
+            $cardH = 420;
+            $this->rrect($im, 40, $y, self::W - 40, $y + $cardH, 28, $this->col($im, '#ffffff'));
+            imagefilledrectangle($im, 40, $y + 28, 48, $y + $cardH - 28, $this->col($im, $accent));
+            $this->txt($im, $head, 32, 800, 80, $y + 62, '#0e1a33');
+            $this->txt($im, $ccy, 26, 700, self::W - 80, $y + 60, $accent, 'r');
+            $ry = $y + 120;
+            foreach ($b[$list] as $i => $row) {
+                $best = $row[$key] === ($b[$list][0][$key] ?? null);
+                if ($i === 0) {
+                    $this->rrect($im, 64, $ry - 44, self::W - 64, $ry + 18, 16, $this->col($im, $accent === '#12a150' ? '#e7f6ee' : '#e9effe'));
+                }
+                $this->txt($im, (string) ($i + 1), 26, 700, 90, $ry, '#8a95ab');
+                $this->txt($im, self::short($row['slug'], $row['name'], $lang), 32, $i === 0 ? 800 : 700, 130, $ry, '#0e1a33', 'l', 560);
+                $this->txt($im, self::rate($row[$key]), 36, 800, self::W - 90, $ry, $best ? $accent : '#0e1a33', 'r');
+                $ry += 62;
+            }
+            if ($tie > 5) {
+                $this->txt($im, sprintf($L['more'], $tie - 5), 24, 500, 130, $y + $cardH - 22, '#6b7891');
+            }
+            $y += $cardH + 30;
+        }
+        $this->footer($im, 1350 - 50, $lang);
+        return $im;
+    }
+
+    private function drawTable(View $v, string $ccy, string $lang)
+    {
+        $L = self::L($lang);
+        [$date, $time] = $this->stamp($v, $lang);
+        $rows = $v->banks($ccy);
+        usort($rows, fn($a, $b) => ($a['sell'] ?? INF) <=> ($b['sell'] ?? INF) ?: strnatcasecmp($a['name'], $b['name']));
+        $rows = array_slice($rows, 0, 24);
+        $minSell = min(array_map(fn($b) => $b['sell'] ?? INF, $rows) ?: [INF]);
+        $maxBuy = max(array_map(fn($b) => $b['buy'] ?? -INF, $rows) ?: [-INF]);
+        $cb = $this->cbuOf($v, $ccy);
+        $rowH = 50;
+        $h = max(1350, 300 + 40 + 70 + count($rows) * $rowH + 140);
+        $im = $this->canvas($h);
+        $this->header($im, sprintf($L['title_table'], $L['ccy'][$ccy]), $date . ' · ' . $L['updated'] . ' ' . $time, $cb ? $L['cbu_short'] . ' ' . self::rate($cb['rate']) : null);
+        $top = 330;
+        $this->rrect($im, 40, $top, self::W - 40, $top + 70 + count($rows) * $rowH + 20, 28, $this->col($im, '#ffffff'));
+        $cBuy = 760; $cSell = self::W - 80;
+        $this->txt($im, mb_strtoupper($L['bank']), 22, 700, 80, $top + 50, '#6b7891');
+        $this->txt($im, mb_strtoupper($L['buy']), 22, 700, $cBuy, $top + 50, '#6b7891', 'r');
+        $this->txt($im, mb_strtoupper($L['sell']), 22, 700, $cSell, $top + 50, '#6b7891', 'r');
+        $y = $top + 70;
+        foreach ($rows as $i => $r) {
+            if ($i % 2 === 0) {
+                imagefilledrectangle($im, 56, $y, self::W - 56, $y + $rowH - 2, $this->col($im, '#f6f8fd'));
+            }
+            $base = $y + 34;
+            $this->txt($im, (string) ($i + 1), 22, 700, 80, $base, '#8a95ab');
+            $this->txt($im, self::short($r['slug'], $r['name'], $lang), 28, 700, 124, $base, '#0e1a33', 'l', 470);
+            foreach ([['buy', $cBuy, $r['buy'] !== null && $r['buy'] == $maxBuy, '#1652f0'], ['sell', $cSell, $r['sell'] !== null && $r['sell'] == $minSell, '#12a150']] as [$k, $x, $best, $col]) {
+                if ($r[$k] === null) {
+                    $this->txt($im, '—', 28, 700, $x, $base, '#b8c3d8', 'r');
+                    continue;
+                }
+                if ($best) {
+                    $tw = $this->tw(self::rate($r[$k]), 30, 800);
+                    $this->rrect($im, $x - $tw - 16, $y + 6, $x + 12, $y + $rowH - 8, 12, $this->col($im, $col === '#12a150' ? '#e2f5ea' : '#e5ecfe'));
+                }
+                $this->txt($im, self::rate($r[$k]), 30, $best ? 800 : 700, $x, $base, $best ? $col : '#0e1a33', 'r');
+            }
+            $y += $rowH;
+        }
+        $this->footer($im, $h - 50, $lang);
+        return $im;
+    }
+
+    private function drawCbu(View $v, string $lang)
+    {
+        $L = self::L($lang);
+        [$date, $time] = $this->stamp($v, $lang);
+        $im = $this->canvas(1350);
+        $this->header($im, $L['title_cbu'], $date, null);
+        // CBU cards: 3 x 2
+        $list = array_values(array_filter(['USD', 'EUR', 'RUB', 'GBP', 'KZT', 'CNY'], fn($c) => $this->cbuOf($v, $c)));
+        $cw = 316; $ch = 170; $gx = 26;
+        $this->txt($im, $L['cbu'], 30, 800, 60, 372, '#0e1a33');
+        foreach (array_slice($list, 0, 6) as $i => $c) {
+            $x = 40 + ($i % 3) * ($cw + $gx); $y = 400 + intdiv($i, 3) * ($ch + 22);
+            $cb = $this->cbuOf($v, $c);
+            $this->rrect($im, $x, $y, $x + $cw, $y + $ch, 24, $this->col($im, '#ffffff'));
+            $this->txt($im, $c . ($cb['nominal'] > 1 ? ' ×' . $cb['nominal'] : ''), 26, 800, $x + 28, $y + 50, '#6b7891');
+            $this->txt($im, self::rate(round($cb['rate'], 2)), 42, 800, $x + 28, $y + 112, '#0e1a33', 'l', $cw - 40);
+            if (abs($cb['diff']) >= 0.005) {
+                $up = $cb['diff'] > 0;
+                $this->triangle($im, $x + 38, $y + 146, $up, $up ? '#12a150' : '#d93a3a');
+                $this->txt($im, ($up ? '+' : '−') . self::rate(round(abs($cb['diff']), 2)), 24, 700, $x + 56, $y + 148, $up ? '#12a150' : '#d93a3a');
+            }
+        }
+        // best bank rates per currency
+        $y = 400 + 2 * ($ch + 22) + 30;
+        $this->txt($im, $L['best_buy'] . ' / ' . mb_strtolower($L['best_sell']), 30, 800, 60, $y + 12, '#0e1a33');
+        $y += 40;
+        foreach (self::CCYS as $c) {
+            $b = $this->best($v, $c, 1);
+            if (!$b['buy'] || !$b['sell']) continue;
+            $this->rrect($im, 40, $y, self::W - 40, $y + 118, 24, $this->col($im, '#ffffff'));
+            $this->txt($im, $c, 34, 800, 76, $y + 72, '#0e1a33');
+            foreach ([[220, $b['buy'][0], 'sell', $L['best_buy'], '#12a150'], [640, $b['sell'][0], 'buy', $L['best_sell'], '#1652f0']] as [$x, $row, $k, $lbl, $col]) {
+                $this->txt($im, $lbl . ' · ' . self::short($row['slug'], $row['name'], $lang), 22, 500, $x, $y + 46, '#6b7891', 'l', 380);
+                $this->txt($im, self::rate($row[$k]), 36, 800, $x, $y + 92, $col);
+            }
+            $y += 134;
+        }
+        $this->footer($im, 1350 - 50, $lang);
+        return $im;
+    }
+
+    // ---------- sending ----------
+
+    /** Posts one item to the channel. Returns the Telegram message id. */
+    public function send(string $kind, string $ccy, ?string $lang = null): int
+    {
+        $s = $this->settings();
+        $lang ??= $s['lang'];
+        if ($s['chat'] === '') {
+            throw new RuntimeException('Не указан канал (например @kurstoday_uz).');
+        }
+        if ($kind === 'text' || !self::gdReady()) {
+            $r = $this->sup->api('sendMessage', ['chat_id' => $s['chat'], 'text' => $this->text($ccy, $lang), 'parse_mode' => 'HTML', 'link_preview_options' => ['is_disabled' => true]]);
+        } else {
+            $png = $this->image($kind, $ccy, $lang);
+            $r = $this->sendPhoto($s['chat'], $png, $this->caption($kind, $ccy, $lang));
+        }
+        $id = (int) ($r['message_id'] ?? 0);
+        $this->sup->log('info', 'Канал: опубликован пост «' . (self::KINDS[$kind] ?? $kind) . '» ' . ($kind === 'cbu' ? '' : $ccy));
+        return $id;
+    }
+
+    private function sendPhoto(string $chat, string $png, string $caption): array
+    {
+        $token = $this->sup->settings()['token'];
+        if ($token === '') {
+            throw new RuntimeException('Бот не подключён: сначала подключите его в «Чат поддержки» (тот же бот публикует в канал).');
+        }
+        $tmp = tempnam(sys_get_temp_dir(), 'kt') . '.png';
+        file_put_contents($tmp, $png);
+        $ch = curl_init('https://api.telegram.org/bot' . $token . '/sendPhoto');
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => ['chat_id' => $chat, 'caption' => $caption, 'parse_mode' => 'HTML', 'photo' => new CURLFile($tmp, 'image/png', 'kurstoday.png')],
+            CURLOPT_TIMEOUT => 30,
+            CURLOPT_CONNECTTIMEOUT => 8,
+            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+        ]);
+        $body = curl_exec($ch);
+        $err = curl_error($ch);
+        curl_close($ch);
+        @unlink($tmp);
+        $r = is_string($body) ? json_decode($body, true) : null;
+        if (!is_array($r) || empty($r['ok'])) {
+            $msg = 'Telegram sendPhoto: ' . (is_array($r) ? (string) ($r['description'] ?? 'error') : ($err ?: 'нет ответа'));
+            $this->sup->log('error', 'Канал: ' . $msg . self::channelHint($msg));
+            throw new RuntimeException($msg . self::channelHint($msg));
+        }
+        return $r['result'];
+    }
+
+    public static function channelHint(string $e): string
+    {
+        $e = strtolower($e);
+        return match (true) {
+            str_contains($e, 'chat not found') => ' → Проверьте имя канала (@...) и что бот добавлен в канал.',
+            str_contains($e, 'not enough rights') || str_contains($e, 'need administrator') || str_contains($e, 'not a member') => ' → Сделайте бота администратором канала с правом «Публикация сообщений».',
+            default => Support::hint($e),
+        };
+    }
+
+    /**
+     * Called from cron every 30 minutes: posts every scheduled item whose time has come today and that was not posted yet.
+     * A post more than 40 minutes late (cron was down) is skipped, so old rates are not published.
+     */
+    public function runSchedule(?int $now = null): array
+    {
+        $s = $this->settings();
+        if (!$s['on'] || $s['chat'] === '' || !$s['schedule']) {
+            return [];
+        }
+        $tz = new DateTimeZone('Asia/Tashkent');
+        $now ??= time();
+        $day = (new DateTimeImmutable('@' . $now))->setTimezone($tz)->format('Y-m-d');
+        $done = [];
+        foreach ($s['schedule'] as $item) {
+            $at = DateTimeImmutable::createFromFormat('Y-m-d H:i', $day . ' ' . $item['time'], $tz);
+            if (!$at) continue;
+            $key = $day . ' ' . $item['time'] . ' ' . $item['kind'] . ' ' . ($item['ccy'] ?? '');
+            $late = $now - $at->getTimestamp();
+            if ($late < 0 || $late > 40 * 60 || isset($s['sent'][$key])) continue;
+            try {
+                $s['sent'][$key] = $this->send($item['kind'], $item['ccy'] ?? 'USD');
+                $done[] = $key;
+            } catch (Throwable $e) {
+                $s['sent'][$key] = 0; // do not retry every run; the error is in the log
+                $this->sup->log('error', 'Канал: пост по расписанию ' . $item['time'] . ' не отправлен: ' . $e->getMessage());
+            }
+        }
+        // keep a week of marks
+        $s['sent'] = array_filter($s['sent'], fn($k) => substr($k, 0, 10) >= date('Y-m-d', $now - 7 * 86400), ARRAY_FILTER_USE_KEY);
+        $this->save($s);
+        return $done;
+    }
+}

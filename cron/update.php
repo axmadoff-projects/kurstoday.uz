@@ -161,4 +161,13 @@ foreach ($data['errors'] as $err) {
 $bankCount = isset($data['banks']['USD']) ? count($data['banks']['USD']) : 0;
 $siteOk = count(array_filter($data['sites'], fn($s) => !empty($s['ok'])));
 echo "[$now] ok: cbu=" . (isset($data['cbu']) ? count($data['cbu']) : 0) . " currencies, banks(USD)=$bankCount, bank sites ok=$siteOk/" . count(BankSites::SITES) . "\n";
+// Scheduled posts to the Telegram channel, right after fresh rates are saved.
+try {
+    require_once __DIR__ . '/../app/Channel.php';
+    foreach (Channel::fromConfig($config)->runSchedule() as $posted) {
+        echo "[$now] channel: posted $posted\n";
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, "[$now] channel: " . $e->getMessage() . "\n");
+}
 exit($data['errors'] ? 1 : 0);

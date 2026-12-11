@@ -18,6 +18,7 @@ echo json_encode([
     'banks_updated'  => $r['banks_updated'] ?? null,
     'branches'       => count($b['items'] ?? []),
     'branches_updated' => $b['updated'] ?? null,
+    'gd'             => function_exists('imagettftext'),
     'errors'         => $r['errors'] ?? [],
     'last_errors'    => $r['last_errors'] ?? (object) [],
     // Per bank: did its own website give rates on the last run (else bank.uz is used).
