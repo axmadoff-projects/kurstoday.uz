@@ -874,7 +874,26 @@
     var q = {}; banksOf(S.ccy).forEach(function (b) { q[b.slug] = b; });
     return q;
   }
-  function drawMap() {
+  // The map keeps its own currency and operation (default: selling USD, what people in Uzbekistan do most).
+  var MS = { ccy: (D.banks.USD ? 'USD' : Object.keys(D.banks)[0]), mode: 'sell' };
+  function withMS(fn) { var o = { m: S.mode, c: S.ccy }; S.mode = MS.mode; S.ccy = MS.ccy; try { return fn(); } finally { S.mode = o.m; S.ccy = o.c; } }
+  function drawMap() { return withMS(drawMap_); }
+  function listNear() { return withMS(listNear_); }
+  function mapHint() {
+    var h = $('m-hint'); if (!h) return;
+    h.textContent = MS.mode === 'buy' ? T.map_hint_buy.replace('{ccy}', MS.ccy) : T.map_hint_sell.replace('{ccy}', MS.ccy);
+  }
+  (function () {
+    var sel = $('m-ccy'), seg = $('m-mode'); if (!sel || !seg) return;
+    if (!D.banks[sel.value]) sel.value = MS.ccy;
+    mapHint();
+    sel.addEventListener('change', function () { MS.ccy = sel.value; mapHint(); if (M.map) drawMap(); });
+    seg.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-mode]'); if (!b) return;
+      MS.mode = b.dataset.mode; seg.dataset.mode = MS.mode; radio(seg, b); mapHint(); if (M.map) drawMap();
+    });
+  })();
+  function drawMap_() {
     if (!M.map) return;
     var q = quoteMap(), st = stats(ranked());
     var vals = Object.keys(q).map(function (k) { return keyOf(q[k]); }).filter(function (v) { return v != null; });
@@ -898,10 +917,10 @@
       if (isBest) m.bringToFront();
       M.markers.push({ m: m, it: it, k: k, isBest: isBest, name: name });
     });
-    listNear();
+    listNear_();
   }
   // Side list: branches near the map centre (or the user), best quote first, then distance.
-  function listNear() {
+  function listNear_() {
     var c = M.me || [M.map.getCenter().lat, M.map.getCenter().lng];
     var near = M.markers.filter(function (x) { return M.only || x.k != null; })
       .map(function (x) { x.d = km(c, [x.it.lat, x.it.lon]); return x; })

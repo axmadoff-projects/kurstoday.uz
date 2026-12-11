@@ -1523,3 +1523,12 @@ a.bt__r span:first-child { color: var(--blue); font-weight: 700; }
 .cbu__next { margin: 8px 0 0; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 14px; color: var(--ink-2); background: var(--blue-soft); padding: 6px 12px; border-radius: 10px; }
 .cbu__next b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .cbu__next span { font-weight: 800; font-variant-numeric: tabular-nums; } .cbu__next .up { color: var(--green); } .cbu__next .down { color: #d43c3c; }
+
+/* map: its own currency and buy/sell switch */
+.mapctl { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin: 0 0 14px; }
+.mapctl__ccy select { appearance: none; -webkit-appearance: none; font: inherit; font-weight: 700; font-size: 14px; color: var(--ink); background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236b7891' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 12px center / 11px; border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 34px 10px 14px; cursor: pointer; min-width: 180px; }
+.mapctl__ccy select:focus { outline: none; border-color: var(--blue); }
+.mapctl .seg { min-width: 260px; }
+.mapctl__hint { margin: 0; font-size: 13.5px; color: var(--muted); }
+@media (max-width: 600px) { .mapctl { gap: 8px; } .mapctl__ccy { flex: 1; } .mapctl__ccy select { width: 100%; min-width: 0; } .mapctl .seg { min-width: 0; flex: 1.3; } .mapctl__hint { display: none; } }
+@media (max-width: 600px) { .mapctl .seg button { font-size: 13px; padding: 9px 6px; white-space: nowrap; } .mapctl__ccy select { font-size: 13px; padding: 9px 28px 9px 10px; background-position: right 9px center; } }

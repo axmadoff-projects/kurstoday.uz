@@ -304,6 +304,16 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/></svg>
         <span><?= $view->e($t['map_locate']) ?></span></button>
     </div>
+    <div class="mapctl">
+      <label class="mapctl__ccy"><span class="sr"><?= $view->e($t['currency']) ?></span>
+        <select id="m-ccy"><?php foreach ($ccys as $c): ?><option value="<?= $c ?>"<?= $c === 'USD' ? ' selected' : '' ?>><?= $c ?> · <?= $view->e($t['ccy_names'][$c] ?? $c) ?></option><?php endforeach; ?></select></label>
+      <div class="seg seg--sm" id="m-mode" role="radiogroup" data-mode="sell">
+        <span class="seg__thumb" aria-hidden="true"></span>
+        <button type="button" role="radio" aria-checked="false" data-mode="buy"><?= $view->e($t['want_buy']) ?></button>
+        <button type="button" role="radio" aria-checked="true" data-mode="sell"><?= $view->e($t['want_sell']) ?></button>
+      </div>
+      <p class="mapctl__hint" id="m-hint"></p>
+    </div>
     <div class="mapfilter" id="m-filter" hidden></div>
     <div class="mapbox reveal">
       <div id="m-map" class="mapbox__map" role="region" aria-label="<?= $view->e($t['map_title']) ?>"></div>
