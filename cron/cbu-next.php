@@ -31,24 +31,26 @@ if (!$lockFh || !flock($lockFh, LOCK_EX | LOCK_NB)) {
 
 $data = $store->load() ?? [];
 $today = $local->format('Y-m-d');
-if (($data['cbu_next']['USD']['date'] ?? '') <= $today) {
-    try {
-        $next = Sources::parseCbu(Http::get(sprintf($config['sources']['cbu_by_date'], $local->modify('+1 day')->format('Y-m-d')), $config));
-    } catch (Throwable $e) {
-        echo date('c'), " cbu-next: ", $e->getMessage(), "\n";
-        exit;
-    }
-    if (($next['USD']['date'] ?? '') <= $today) {
-        exit; // not published yet: cbu.uz still answers with today's rates
-    }
-    $data['cbu_next'] = $next;
-    $data['cbu_next_found'] = $local->format(DATE_ATOM);
-    $store->save($data);
-    echo date('c'), " cbu-next: found rates for ", $next['USD']['date'], "\n";
+// Ask every time: before publication to catch the first rate, after it to catch a revision by the CBU.
+require_once __DIR__ . '/../app/Channel.php';
+try {
+    $next = Sources::parseCbu(Http::get(sprintf($config['sources']['cbu_by_date'], $local->modify('+1 day')->format('Y-m-d')), $config));
+} catch (Throwable $e) {
+    echo date('c'), " cbu-next: ", $e->getMessage(), "\n";
+    $next = null;
 }
+if ($next && ($next['USD']['date'] ?? '') > $today) {
+    $had = $data['cbu_next'] ?? null;
+    if (!$had || Channel::nextSig($had) !== Channel::nextSig($next)) {
+        $data['cbu_next'] = $next;
+        $data['cbu_next_found'] = $local->format(DATE_ATOM);
+        $store->save($data);
+        echo date('c'), " cbu-next: ", $had ? 'revised' : 'found', " rates for ", $next['USD']['date'], "\n";
+    }
+}
+
 // Post once per date (Channel keeps next_sent); still under the lock so the full update cannot post it too.
-if (is_file(__DIR__ . '/../app/Channel.php')) {
-    require_once __DIR__ . '/../app/Channel.php';
+{
     try {
         if ($d = Channel::fromConfig($config)->runCbuNext()) {
             echo date('c'), " cbu-next: posted $d\n";

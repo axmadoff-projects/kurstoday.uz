@@ -1074,7 +1074,7 @@ function pageChannel(Channel $chn, Support $sup, string $csrf): void
       </div>
       <?php $nx = $chn->nextText(array_key_first(array_filter($s['chats'])) ?: 'ru'); ?>
       <div><b>Курс ЦБ на завтра</b>
-        <p class="muted">ЦБ объявляет курс на завтра во второй половине дня. Сайт проверяет это каждые 30 минут с 11:00 и, как только курс появился, один раз публикует пост во все каналы (до 22:00). <?= $s['next_sent'] ? 'Последний пост: курс на ' . h($s['next_sent']) . '.' : '' ?></p>
+        <p class="muted">ЦБ объявляет курс на завтра во второй половине дня. Сайт проверяет это каждые 5 минут с 09:00 и, как только курс появился, публикует пост во все каналы (один раз в день, до 22:00). Если ЦБ потом изменит курс, выйдет пост «Обновление курса ЦБ на завтра» (не больше 3 в день). <?= $s['next_sent'] ? 'Последний пост: курс на ' . h($s['next_sent']) . '.' : '' ?></p>
         <label class="row-sw"><span class="sw"><input type="checkbox" name="next_on" value="1"<?= !empty($s['next_on']) ? ' checked' : '' ?>><i></i></span> Публиковать автоматически</label>
         <?php if ($nx !== ''): ?><details><summary>Как выглядит пост (курс на завтра уже объявлен)</summary><div class="post__txt"><?= strip_tags($nx, '<b><i><a>') ?></div></details>
         <?php else: ?><p class="muted">Курс на завтра пока не объявлен, превью появится после объявления.</p><?php endif; ?>

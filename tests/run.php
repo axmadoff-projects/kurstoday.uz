@@ -139,5 +139,10 @@ $body = json_decode(IndexNow::body('https://kurstoday.uz', ['https://kurstoday.u
 check($body['host'] === 'kurstoday.uz' && is_file(__DIR__ . '/../' . IndexNow::KEY . '.txt') && trim(file_get_contents(__DIR__ . '/../' . IndexNow::KEY . '.txt')) === IndexNow::KEY, 'IndexNow key file matches');
 check(count(IndexNow::dailyUrls('https://kurstoday.uz', ['USD'], ['nbu', 'bad slug'], '2026-12-11')) === 14, 'IndexNow daily URLs in both languages');
 
+require_once __DIR__ . '/../app/Channel.php';
+$nx = ['USD' => ['rate' => 12172.12, 'nominal' => 1, 'date' => '2026-12-12'], 'EUR' => ['rate' => 13173.89, 'nominal' => 1, 'date' => '2026-12-12']];
+$nx2 = $nx; $nx2['USD']['rate'] = 12170.0;
+check(Channel::nextSig($nx) === Channel::nextSig($nx) && Channel::nextSig($nx) !== Channel::nextSig($nx2), 'CBU next: revision changes the fingerprint');
+
 echo $fail ? "\n$fail failed\n" : "\nall passed\n";
 exit($fail ? 1 : 0);
