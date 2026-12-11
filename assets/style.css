@@ -1498,3 +1498,10 @@ a.bt__r span:first-child { color: var(--blue); font-weight: 700; }
 .foot__tg { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13.5px; font-weight: 700; color: #8fd3ff; text-decoration: none; }
 .foot__tg svg { width: 18px; height: 18px; }
 .foot__tg:hover { color: #fff; }
+
+/* map data credit: small and muted, folds into an "i" (CSS ::before, because Leaflet rewrites the box's HTML) */
+.leaflet-control-attribution.kt-attr { display: flex; align-items: center; gap: 4px; font-size: 10.5px; line-height: 1.4; color: var(--muted); background: rgba(255,255,255,.85); padding: 2px 6px 2px 2px; border-radius: 10px 0 0 0; cursor: pointer; }
+.leaflet-control-attribution.kt-attr a { color: var(--muted); }
+.leaflet-control-attribution.kt-attr::before { content: "i"; flex: none; width: 18px; height: 18px; border-radius: 50%; background: rgba(14,26,51,.1); color: var(--ink-2); font: italic 700 11px/18px Georgia, serif; text-align: center; }
+.leaflet-control-attribution.kt-attr.is-min { padding: 3px; background: transparent; font-size: 0; gap: 0; }
+.leaflet-control-attribution.kt-attr.is-min a { display: none; }

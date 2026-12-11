@@ -814,8 +814,8 @@
     var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/assets/vendor/leaflet/leaflet.css'; document.head.appendChild(css);
     return loadScript('/assets/vendor/leaflet/leaflet.js');
   }
-  // Base map: OSM raster tiles, or (?map=new) OpenFreeMap vector tiles drawn by MapLibre; falls back to raster if they do not load.
-  var VECTOR = /(^|[?&])map=new(&|$)/.test(location.search) || D.map === 'vector';
+  // Base map: OpenFreeMap vector tiles drawn by MapLibre (?map=old: OSM raster tiles); falls back to raster if they do not load.
+  var VECTOR = !/(^|[?&])map=old(&|$)/.test(location.search);
   function rasterLayer(map) {
     return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
@@ -831,7 +831,7 @@
       if (done) return;
       gl = L.maplibreGL({
         style: 'https://tiles.openfreemap.org/styles/positron',
-        attribution: '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+        attribution: '&copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
       }).addTo(map);
       var m = gl.getMaplibreMap();
       m.once('load', function () { if (!done) { done = true; clearTimeout(timer); } });
@@ -898,6 +898,12 @@
     return M.ready = loadLeaflet().then(function () {
       M.map = L.map('m-map', { scrollWheelZoom: false, preferCanvas: true }).setView([41.3111, 69.2797], 12);
       M.map.attributionControl.setPrefix(false); // no "Leaflet" prefix with a flag; the map data credit stays
+      // The data credit is required: it shows on load, then folds into a small "i" after 5 s or the first move (allowed by the OSM attribution guidelines).
+      var ac = M.map.attributionControl.getContainer(), fold = function () { ac.classList.add('is-min'); };
+      ac.classList.add('kt-attr');
+      ac.title = '© OpenStreetMap';
+      ac.addEventListener('click', function (e) { if (!e.target.closest('a')) ac.classList.toggle('is-min'); }); // Leaflet rewrites the box's HTML, so the "i" is CSS
+      setTimeout(fold, 5000); M.map.once('movestart', fold);
       baseLayer(M.map);
       M.layer = L.layerGroup().addTo(M.map);
       M.map.on('moveend', function () { if (!M.me) listNear(); });
