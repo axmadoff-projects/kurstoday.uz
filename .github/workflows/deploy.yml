@@ -115,8 +115,10 @@ jobs:
           # Cron: refresh rates every 30 minutes as the site owner. Idempotent: the line is replaced by its marker.
           LINE="*/30 * * * * $PHP $1/cron/update.php >> $1/storage/cron.log 2>&1 # kurstoday-rates"
           if [ "$(id -u)" = "0" ]; then CT="crontab -u $2"; else CT="crontab"; fi
-          { $CT -l 2>/dev/null | grep -v '# kurstoday-rates' || true; echo "$LINE"; } | $CT -
-          echo "cron installed:"; $CT -l | grep '# kurstoday-rates'
+          # Tomorrow's CBU rate: quick check every 5 minutes, 09:00-21:55 (cron/cbu-next.php exits outside that window too).
+          LINE2="*/5 9-21 * * * $PHP $1/cron/cbu-next.php >> $1/storage/cron.log 2>&1 # kurstoday-cbunext"
+          { $CT -l 2>/dev/null | grep -v '# kurstoday-rates' | grep -v '# kurstoday-cbunext' || true; echo "$LINE"; echo "$LINE2"; } | $CT -
+          echo "cron installed:"; $CT -l | grep -E '# kurstoday-(rates|cbunext)'
           # One-off cleanup: the site used to live under fixupapplian_usr. Drop only our marked line there.
           if [ "$(id -u)" = "0" ] && OLD=$(crontab -u fixupapplian_usr -l 2>/dev/null) && printf '%s\n' "$OLD" | grep -q '# kurstoday-rates'; then
             printf '%s\n' "$OLD" | grep -v '# kurstoday-rates' | crontab -u fixupapplian_usr -

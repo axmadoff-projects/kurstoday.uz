@@ -1,0 +1,59 @@
+<?php
+/**
+ * Fast check for tomorrow's CBU rate, every 5 minutes in the daytime (cron line "# kurstoday-cbunext"):
+ *   php /var/www/<user>/data/www/kurstoday.uz/cron/cbu-next.php
+ * The full update runs only at :00/:30; this one asks cbu.uz for tomorrow's date and, as soon as the CBU
+ * has published it, stores it as cbu_next in rates.json and posts it to the Telegram channels (once per date).
+ */
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
+require __DIR__ . '/../app/Http.php';
+require __DIR__ . '/../app/Sources.php';
+require __DIR__ . '/../app/Store.php';
+$config = require __DIR__ . '/../app/config.php';
+
+$tz = new DateTimeZone('Asia/Tashkent');
+$local = new DateTimeImmutable('now', $tz);
+$hour = (int) $local->format('G');
+if ($hour < 9 || $hour >= 22) {
+    exit;
+}
+$store = new Store($config['storage']);
+$lockFh = fopen($config['storage'] . '/update.lock', 'c');
+if (!$lockFh || !flock($lockFh, LOCK_EX | LOCK_NB)) {
+    exit; // the full update is running; it checks tomorrow's rate itself
+}
+
+$data = $store->load() ?? [];
+$today = $local->format('Y-m-d');
+if (($data['cbu_next']['USD']['date'] ?? '') <= $today) {
+    try {
+        $next = Sources::parseCbu(Http::get(sprintf($config['sources']['cbu_by_date'], $local->modify('+1 day')->format('Y-m-d')), $config));
+    } catch (Throwable $e) {
+        echo date('c'), " cbu-next: ", $e->getMessage(), "\n";
+        exit;
+    }
+    if (($next['USD']['date'] ?? '') <= $today) {
+        exit; // not published yet: cbu.uz still answers with today's rates
+    }
+    $data['cbu_next'] = $next;
+    $data['cbu_next_found'] = $local->format(DATE_ATOM);
+    $store->save($data);
+    echo date('c'), " cbu-next: found rates for ", $next['USD']['date'], "\n";
+}
+// Post once per date (Channel keeps next_sent); still under the lock so the full update cannot post it too.
+if (is_file(__DIR__ . '/../app/Channel.php')) {
+    require_once __DIR__ . '/../app/Channel.php';
+    try {
+        if ($d = Channel::fromConfig($config)->runCbuNext()) {
+            echo date('c'), " cbu-next: posted $d\n";
+        }
+    } catch (Throwable $e) {
+        echo date('c'), " cbu-next post: ", $e->getMessage(), "\n";
+    }
+}

@@ -22,6 +22,9 @@ require __DIR__ . '/../app/IndexNow.php';
 $config = require __DIR__ . '/../app/config.php';
 
 $store = new Store($config['storage']);
+// One writer of rates.json at a time: cron/cbu-next.php (every 5 min) skips its turn while this run holds the lock.
+$lockFh = fopen($config['storage'] . '/update.lock', 'c');
+if ($lockFh) flock($lockFh, LOCK_EX); // released when the script ends
 $prev  = $store->load() ?? [];
 $now   = (new DateTimeImmutable('now', new DateTimeZone('Asia/Tashkent')))->format(DATE_ATOM);
 
