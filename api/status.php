@@ -9,6 +9,8 @@ $config = require __DIR__ . '/../app/config.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+header('X-Robots-Tag: noindex');
 $store = new Store($config['storage']);
 $r = $store->load() ?? [];
 $b = $store->load('branches') ?? [];
@@ -19,9 +21,8 @@ echo json_encode([
     'branches'       => count($b['items'] ?? []),
     'branches_updated' => $b['updated'] ?? null,
     'gd'             => function_exists('imagettftext'),
-    'errors'         => $r['errors'] ?? [],
-    'last_errors'    => $r['last_errors'] ?? (object) [],
-    // Per bank: did its own website give rates on the last run (else bank.uz is used).
-    'sites'          => $r['sites'] ?? (object) [],
-    'usd_sources'    => array_map(fn($b) => ($b['src'] ?? 'bank.uz') . ' ' . ($b['buy'] ?? '-') . '/' . ($b['sell'] ?? '-'), $r['banks']['USD'] ?? []),
+    // Counts only: error texts and per-bank sources are shown in the admin (Система), not to everyone.
+    'errors'         => count($r['errors'] ?? []),
+    'sites_ok'       => count(array_filter((array) ($r['sites'] ?? []), fn($s) => is_array($s) && ($s['ok'] ?? false))),
+    'sites_total'    => count((array) ($r['sites'] ?? [])),
 ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);

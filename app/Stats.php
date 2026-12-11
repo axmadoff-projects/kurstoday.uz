@@ -149,6 +149,47 @@ final class Stats
         }
     }
 
+    /** Most beacons one address may send in RL_WINDOW seconds; more are dropped (stops log flooding). */
+    public const RL_MAX = 600; // high on purpose: mobile carriers put many people behind one address
+    public const RL_WINDOW = 600;
+    /** The detailed log of one day stops growing past this size. */
+    public const LOG_MAX_BYTES = 64 * 1024 * 1024;
+
+    /** True while this address is under the beacon limit; counts the call. */
+    public function allow(string $ip, ?int $now = null): bool
+    {
+        $now ??= time();
+        $this->ensureDir();
+        $fh = @fopen($this->dir . '/ratelimit.json', 'c+');
+        if (!$fh) {
+            return true;
+        }
+        try {
+            flock($fh, LOCK_EX);
+            $d = json_decode((string) stream_get_contents($fh), true);
+            $win = intdiv($now, self::RL_WINDOW);
+            if (!is_array($d) || ($d['w'] ?? null) !== $win) {
+                $d = ['w' => $win, 'c' => []];
+            }
+            $k = substr(hash('sha256', $ip), 0, 12);
+            $n = ($d['c'][$k] ?? 0) + 1;
+            if ($n > self::RL_MAX + 1) {
+                return false; // already over: no need to write again
+            }
+            if (count($d['c']) < 100000) {
+                $d['c'][$k] = $n;
+            }
+            ftruncate($fh, 0);
+            rewind($fh);
+            fwrite($fh, json_encode($d));
+            fflush($fh);
+            return $n <= self::RL_MAX;
+        } finally {
+            flock($fh, LOCK_UN);
+            fclose($fh);
+        }
+    }
+
     /** Detailed log: one JSON line per page view or batch of clicks. */
     public function log(array $row, ?int $now = null): void
     {
@@ -157,7 +198,11 @@ final class Stats
         if (!is_dir($dir)) {
             @mkdir($dir, 0770, true);
         }
-        @file_put_contents($dir . '/' . date('Y-m-d', $now) . '.jsonl', json_encode(['t' => $now] + $row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n", FILE_APPEND | LOCK_EX);
+        $file = $dir . '/' . date('Y-m-d', $now) . '.jsonl';
+        if (is_file($file) && filesize($file) > self::LOG_MAX_BYTES) {
+            return;
+        }
+        @file_put_contents($file, json_encode(['t' => $now] + $row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n", FILE_APPEND | LOCK_EX);
     }
 
     /**

@@ -7,6 +7,12 @@ require __DIR__ . '/app/Site.php';
 $config = require __DIR__ . '/app/config.php';
 $i18n   = require __DIR__ . '/app/i18n.php';
 
+// Security headers for every public page (404 included). No full CSP: the page has inline data and the map needs workers.
+header('Strict-Transport-Security: max-age=31536000');
+header("Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'");
+header('X-Frame-Options: SAMEORIGIN');
+header('Permissions-Policy: geolocation=(self), camera=(), microphone=(), payment=(), usb=()');
+
 // Currency pages (/usd/, /ru/usd/) are small stubs that set $PAGE_LANG and $PAGE_CCY before including this file.
 // Only real pages render; any other path is a 404 (nginx sends unknown paths here).
 $reqPath = (string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);

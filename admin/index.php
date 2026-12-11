@@ -186,7 +186,8 @@ if ($action === 'save_settings') {
 
 if (($_GET['p'] ?? '') === 'channel' && isset($_GET['img'])) {
     $chn = Channel::fromConfig($config);
-    $kind = array_key_exists($_GET['img'], Channel::KINDS) ? $_GET['img'] : 'top';
+    $img = is_string($_GET['img']) ? $_GET['img'] : '';
+    $kind = array_key_exists($img, Channel::KINDS) ? $img : 'top';
     $ccy = in_array($_GET['ccy'] ?? '', Channel::CCYS, true) ? $_GET['ccy'] : 'USD';
     $lang = ($_GET['lang'] ?? '') === 'uz' ? 'uz' : 'ru';
     try {

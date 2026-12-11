@@ -46,8 +46,12 @@ if (!($in['v'] ?? false) && !$events) {
 
 $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
 $view = (bool) ($in['v'] ?? false);
-$cc = (new Geo($config['storage'] . '/geo'))->country($ip);
 $stats = new Stats($config['storage'] . '/stats');
+if (!$stats->allow($ip)) {
+    http_response_code(429);
+    exit;
+}
+$cc = (new Geo($config['storage'] . '/geo'))->country($ip);
 $stats->record($ip, $ua, $view, $path, $lang, $device, $ref, $events, null, $cc);
 
 // Detailed log for the admin "Visitors" page (kept 30 days).

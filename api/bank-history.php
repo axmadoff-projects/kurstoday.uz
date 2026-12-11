@@ -11,6 +11,9 @@ $config = require __DIR__ . '/../app/config.php';
 
 $ccy = strtoupper((string) ($_GET['ccy'] ?? ''));
 $bank = (string) ($_GET['bank'] ?? '');
+if (!ini_get('zlib.output_compression')) {
+    ob_start('ob_gzhandler'); // nginx does not gzip PHP JSON here: branches shrink ~170 KB -> ~30 KB
+}
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 if (!in_array($ccy, $config['currencies'], true) || ($bank !== '' && !preg_match('/^[a-z0-9\-]{1,64}$/', $bank))) {
