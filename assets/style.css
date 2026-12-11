@@ -1505,3 +1505,21 @@ a.bt__r span:first-child { color: var(--blue); font-weight: 700; }
 .leaflet-control-attribution.kt-attr::before { content: "i"; flex: none; width: 18px; height: 18px; border-radius: 50%; background: rgba(14,26,51,.1); color: var(--ink-2); font: italic 700 11px/18px Georgia, serif; text-align: center; }
 .leaflet-control-attribution.kt-attr.is-min { padding: 3px; background: transparent; font-size: 0; gap: 0; }
 .leaflet-control-attribution.kt-attr.is-min a { display: none; }
+
+/* analytics: tomorrow's CBU rate card */
+.ai__wait { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); max-width: 300px; }
+.ai__next { display: flex; flex-direction: column; justify-content: center; gap: 6px; border-left: 3px solid var(--blue); }
+.ai__next[hidden], .ai__gauge[hidden] { display: none; }
+.ai__nx { margin: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; }
+.ai__nx b { font-size: 34px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ai__nx span { font-size: 15px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: var(--soft); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ai__nx span.up { background: var(--green-soft); color: var(--green); }
+.ai__nx span.down { background: #fdecec; color: #d43c3c; }
+.ai__nx-t { margin: 0; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ai__nx-adv { margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: var(--ink); font-weight: 600; }
+.ai__nx-note { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+.ai .sp__kpi b i { font-style: normal; font-size: .7em; vertical-align: .1em; }
+.ai .sp__kpi b i.up { color: var(--green); } .ai .sp__kpi b i.down { color: #d43c3c; }
+.cbu__next { margin: 8px 0 0; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 14px; color: var(--ink-2); background: var(--blue-soft); padding: 6px 12px; border-radius: 10px; }
+.cbu__next b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.cbu__next span { font-weight: 800; font-variant-numeric: tabular-nums; } .cbu__next .up { color: var(--green); } .cbu__next .down { color: #d43c3c; }

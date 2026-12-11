@@ -29,6 +29,8 @@ $data = [
     'cbu_updated'    => $prev['cbu_updated'] ?? null,
     'banks'          => $prev['banks'] ?? null,
     'banks_updated'  => $prev['banks_updated'] ?? null,
+    'cbu_next'       => $prev['cbu_next'] ?? null,
+    'cbu_next_found' => $prev['cbu_next_found'] ?? null,
     'errors'         => [],
 ];
 
@@ -37,6 +39,25 @@ try {
     $data['cbu_updated'] = $now;
 } catch (Throwable $e) {
     $data['errors'][] = 'cbu: ' . $e->getMessage();
+}
+
+// The CBU sets tomorrow's rate during the afternoon. From 11:00 each run asks for tomorrow's date until the answer
+// carries it (before publication cbu.uz answers with the current rates). Stored as cbu_next until the day comes.
+$local = new DateTimeImmutable('now', new DateTimeZone('Asia/Tashkent'));
+$tomorrow = $local->modify('+1 day')->format('Y-m-d');
+if (($data['cbu_next']['USD']['date'] ?? '') <= $local->format('Y-m-d')) {
+    $data['cbu_next'] = null;
+}
+if ($data['cbu_next'] === null && (int) $local->format('G') >= 11) {
+    try {
+        $next = Sources::parseCbu(Http::get(sprintf($config['sources']['cbu_by_date'], $tomorrow), $config));
+        if (($next['USD']['date'] ?? '') > $local->format('Y-m-d')) { // tomorrow, or the next working day
+            $data['cbu_next'] = $next;
+            $data['cbu_next_found'] = $now;
+        }
+    } catch (Throwable $e) {
+        $data['errors'][] = 'cbu_next: ' . $e->getMessage();
+    }
 }
 
 try {
@@ -73,7 +94,10 @@ try {
     $data['banks_updated'] = $now;
     // Per-bank history for the "how did this bank's rate move" charts.
     $bankHist = $store->load('bank_history') ?? [];
-    $store->save(Sources::addBankSnapshot($bankHist, $data['banks'], time(), $config['bank_history_seconds']), 'bank_history');
+    $bankHist = Sources::addBankSnapshot($bankHist, $data['banks'], time(), $config['bank_history_seconds']);
+    $store->save($bankHist, 'bank_history');
+    // Which banks changed their quotes since midnight (Tashkent), for the analytics block.
+    $data['moves'] = Sources::dayMoves($bankHist, (new DateTimeImmutable('today', new DateTimeZone('Asia/Tashkent')))->getTimestamp());
 } catch (Throwable $e) {
     $data['errors'][] = 'banks: ' . $e->getMessage();
 }
@@ -166,6 +190,9 @@ try {
     require_once __DIR__ . '/../app/Channel.php';
     foreach (Channel::fromConfig($config)->runSchedule() as $posted) {
         echo "[$now] channel: posted $posted\n";
+    }
+    if ($nd = Channel::fromConfig($config)->runCbuNext()) {
+        echo "[$now] channel: posted CBU rate for $nd\n";
     }
     $changed = Channel::fromConfig($config)->runAlerts();
     if ($changed) {

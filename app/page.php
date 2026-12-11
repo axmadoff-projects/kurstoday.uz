@@ -318,6 +318,9 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
       <div>
         <h2 id="cbu-h"><?= $view->e($t['cbu_title']) ?></h2>
         <p class="block__sub"><?= $view->e($t['cbu_lead']) ?> <?= $view->e($view->dateLong($today)) ?>.</p>
+        <?php $nx = $view->cbuNext(); if ($nx && isset($cbu['USD'])): $nd = round($nx['USD']['rate'] - $cbu['USD']['rate'], 2); ?>
+        <p class="cbu__next"><?= $view->e(strtr($t['ai_next_cap'], ['{date}' => $view->dateLong($nx['USD']['date'])])) ?>: <b>USD <?= $view->num($nx['USD']['rate'], 2) ?></b> <span class="<?= $nd > 0 ? 'up' : ($nd < 0 ? 'down' : '') ?>"><?= $nd > 0 ? '▲ +' : ($nd < 0 ? '▼ −' : '') ?><?= $view->num(abs($nd), 2) ?></span></p>
+        <?php endif; ?>
       </div>
     </div>
     <div class="cbu">
@@ -392,12 +395,20 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
             </svg>
             <p class="ai__gv"><b id="ai-gv">—</b><span id="ai-gt"></span></p>
             <p class="ai__gs"><span id="ai-gmin"></span><span id="ai-gmax"></span></p>
+            <p class="ai__wait"><?= $view->e($t['ai_next_wait']) ?></p>
+          </div>
+          <div class="ai__card ai__next" id="ai-next" hidden>
+            <p class="ai__cap" id="ai-next-cap"></p>
+            <p class="ai__nx"><b id="ai-next-r"></b><span id="ai-next-d"></span></p>
+            <p class="ai__nx-t" id="ai-next-t"></p>
+            <p class="ai__nx-adv" id="ai-next-adv"></p>
+            <p class="ai__nx-note"><?= $view->e($t['ai_next_note']) ?></p>
           </div>
         </div>
         <ul class="sp__kpi">
           <li><span><?= $view->e($t['sp_gap']) ?></span><b id="sp-gap">—</b><small id="sp-gap-n"></small></li>
-          <li><span><?= $view->e($t['sp_avg']) ?></span><b id="sp-avg">—</b><small id="sp-avg-n"></small></li>
-          <li><span><?= $view->e($t['sp_near']) ?></span><b id="sp-near">—</b><small id="sp-near-n"></small></li>
+          <li><span><?= $view->e($t['sp_moves']) ?></span><b id="sp-avg">—</b><small id="sp-avg-n"></small></li>
+          <li><span><?= $view->e($t['sp_week']) ?></span><b id="sp-near">—</b><small id="sp-near-n"></small></li>
         </ul>
       </div>
 

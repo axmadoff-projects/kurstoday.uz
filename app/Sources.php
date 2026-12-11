@@ -119,6 +119,30 @@ final class Sources
      * Shape: [CCY][slug] => list of [unixTime, buy, sell]. Records older than $keepSeconds are dropped,
      * except the newest of them, which stays as the starting value of the window.
      */
+    /**
+     * Per currency: banks whose sell / buy quote is now higher or lower than at midnight.
+     * @return array<string, array{sell_up:list<string>, sell_down:list<string>, buy_up:list<string>, buy_down:list<string>}>
+     */
+    public static function dayMoves(array $hist, int $midnight): array
+    {
+        $out = [];
+        foreach ($hist as $ccy => $list) {
+            $m = ['sell_up' => [], 'sell_down' => [], 'buy_up' => [], 'buy_down' => []];
+            foreach ($list as $slug => $rows) {
+                $base = null;
+                foreach ($rows as $r) { if ($r[0] < $midnight) $base = $r; }
+                $last = $rows[count($rows) - 1] ?? null;
+                if (!$base || !$last || $last[0] < $midnight) continue;
+                foreach ([2 => 'sell', 1 => 'buy'] as $i => $k) {
+                    if ($base[$i] === null || $last[$i] === null || (float) $base[$i] === (float) $last[$i]) continue;
+                    $m[$k . ((float) $last[$i] > (float) $base[$i] ? '_up' : '_down')][] = (string) $slug;
+                }
+            }
+            $out[$ccy] = $m;
+        }
+        return $out;
+    }
+
     public static function addBankSnapshot(array $hist, array $banks, int $now, int $keepSeconds): array
     {
         foreach ($banks as $ccy => $list) {

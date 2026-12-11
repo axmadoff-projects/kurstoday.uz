@@ -220,6 +220,7 @@ if (in_array($action, ['channel_save', 'channel_send'], true)) {
             $cs['on'] = isset($_POST['on']);
             $cs['alert_on'] = isset($_POST['alert_on']);
             $cs['alert_min'] = max(2, min(30, (int) ($_POST['alert_min'] ?? 5)));
+            $cs['next_on'] = isset($_POST['next_on']);
             $sched = [];
             foreach ((array) ($_POST['s_time'] ?? []) as $i => $tm) {
                 $kind = (string) ($_POST['s_kind'][$i] ?? '');
@@ -1069,6 +1070,13 @@ function pageChannel(Channel $chn, Support $sup, string $csrf): void
         <label class="row-sw"><span class="sw"><input type="checkbox" name="alert_on" value="1"<?= !empty($s['alert_on']) ? ' checked' : '' ?>><i></i></span> Публиковать автоматически</label>
         <label>Минимум банков с изменением<input class="in" type="number" name="alert_min" min="2" max="30" value="<?= (int) $s['alert_min'] ?>" style="max-width:120px"></label>
         <details><summary>Как выглядит пост<?= $ap['sample'] ? ' (пример)' : '' ?></summary><div class="post__txt"><?= strip_tags($ap['text'], '<b><i><a>') ?></div></details>
+      </div>
+      <?php $nx = $chn->nextText(array_key_first(array_filter($s['chats'])) ?: 'ru'); ?>
+      <div><b>Курс ЦБ на завтра</b>
+        <p class="muted">ЦБ объявляет курс на завтра во второй половине дня. Сайт проверяет это каждые 30 минут с 11:00 и, как только курс появился, один раз публикует пост во все каналы (до 22:00). <?= $s['next_sent'] ? 'Последний пост: курс на ' . h($s['next_sent']) . '.' : '' ?></p>
+        <label class="row-sw"><span class="sw"><input type="checkbox" name="next_on" value="1"<?= !empty($s['next_on']) ? ' checked' : '' ?>><i></i></span> Публиковать автоматически</label>
+        <?php if ($nx !== ''): ?><details><summary>Как выглядит пост (курс на завтра уже объявлен)</summary><div class="post__txt"><?= strip_tags($nx, '<b><i><a>') ?></div></details>
+        <?php else: ?><p class="muted">Курс на завтра пока не объявлен, превью появится после объявления.</p><?php endif; ?>
       </div>
       <div class="bar"><button class="btn" name="action" value="channel_save">Сохранить</button><span class="muted">По расписанию пост уходит во все указанные каналы, каждому на своём языке. «Утренний обзор» показывает все валюты.</span></div>
     </form>

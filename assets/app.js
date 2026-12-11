@@ -410,16 +410,39 @@
     // Key numbers.
     var gap = Math.abs(st.worst - st.best);
     $('sp-gap').textContent = rate(gap) + ' ' + T.sum;
-    $('sp-gap-n').textContent = tr(T.sp_per, { a: fmt(100, 0) + ' ' + S.ccy, x: money(gap * 100, 'UZS') });
-    var keys = pts.map(keyOf), avg = keys.reduce(function (a, b) { return a + b; }, 0) / keys.length;
-    if (cbu) {
-      var dp = (avg - cbu) / cbu * 100;
-      $('sp-avg').textContent = (dp > 0 ? '+' : '') + fmt(dp, 2) + '%';
-      $('sp-avg-n').textContent = rate(Math.round(avg)) + ' / ' + rate(cbu);
-      var near = keys.filter(function (v) { return Math.abs(v - cbu) / cbu <= 0.005; }).length;
-      $('sp-near').textContent = near;
-      $('sp-near-n').textContent = tr(T.sp_of, { n: keys.length });
+    $('sp-gap-n').textContent = tr(T.sp_per, { a: fmt(1000, 0) + ' ' + S.ccy, x: money(gap * 1000, 'UZS') });
+    // Banks that moved their quote today (the one that matters for the chosen operation).
+    var mv = dayMoves();
+    $('sp-avg').innerHTML = mv ? '<i class="up">▲</i> ' + mv.up + ' <i class="down">▼</i> ' + mv.down : '—';
+    $('sp-avg-n').textContent = tr(T.sp_moves_n, { kind: S.mode === 'buy' ? T.ai_k_sell : T.ai_k_buy });
+    var ws = cbuSeries(S.ccy);
+    if (ws.length > 5) {
+      var wd = ws[ws.length - 1] - ws[Math.max(0, ws.length - 6)];
+      $('sp-near').textContent = sgn(Math.round(wd * 100) / 100, 2) + ' ' + T.sum;
+      $('sp-near-n').textContent = sgn(pct(ws[ws.length - 1], ws[Math.max(0, ws.length - 6)]), 2) + '%';
     }
+  }
+  // Today's quote changes for the current currency and operation: {up, down, n}.
+  function dayMoves() {
+    var m = D.moves && D.moves[S.ccy]; if (!m) return null;
+    var k = S.mode === 'buy' ? 'sell' : 'buy', up = (m[k + '_up'] || []).length, down = (m[k + '_down'] || []).length;
+    return { up: up, down: down, n: up + down };
+  }
+  // Tomorrow's CBU rate card (shown instead of the 30-day gauge once the CBU has published it).
+  function drawNext() {
+    var card = $('ai-next'); if (!card) return null;
+    var nx = D.cbuNext && (D.cbuNext[S.ccy] || null);
+    card.hidden = !nx; $('ai-next').previousElementSibling.hidden = !!nx;
+    if (!nx) return null;
+    var dt = new Date(nx.date + 'T00:00:00'), dd = Math.round(nx.d * 100) / 100;
+    $('ai-next-cap').textContent = tr(T.ai_next_cap, { date: dt.getDate() + ' ' + (D.months[dt.getMonth()] || '') });
+    $('ai-next-r').textContent = rate(Math.round(nx.r * 100) / 100);
+    var dEl = $('ai-next-d'); dEl.textContent = (dd > 0 ? '▲ ' : dd < 0 ? '▼ ' : '') + sgn(dd, 2) + ' ' + T.sum; dEl.className = dd > 0 ? 'up' : dd < 0 ? 'down' : '';
+    var today = D.cbu[S.ccy] && D.cbu[S.ccy].r;
+    $('ai-next-t').textContent = today ? tr(T.ai_next_today, { r: rate(Math.round(today * 100) / 100) }) : '';
+    var flat = Math.abs(dd) < Math.max(0.5, nx.r * 0.0005);
+    $('ai-next-adv').textContent = tr(flat ? T.ai_adv_flat : T['ai_adv_' + (dd > 0 ? 'up' : 'down') + '_' + S.mode], { ccy: S.ccy });
+    return { d: dd, r: nx.r };
   }
   var spAx = $('sp-axis');
   // Dots start on the CBU line and fly to their places when the block scrolls into view.
@@ -489,6 +512,8 @@
     var name = (T.ccy_names || {})[S.ccy] || S.ccy;
     var ok = list.filter(function (b) { return keyOf(b) != null; }).sort(function (a, b) { return better(keyOf(a), keyOf(b)); });
     var lines = [];
+    var nx = drawNext();
+    if (nx && Math.abs(nx.d) >= 0.01) lines.push(['📅', tr(nx.d > 0 ? T.ai_s_next_up : T.ai_s_next_down, { ccy: S.ccy, d: rate(Math.abs(nx.d)), r: rate(Math.round(nx.r * 100) / 100) })]);
     if (ok.length) {
       var ties = ok.filter(function (b) { return keyOf(b) === st.best; }).length - 1;
       lines.push(['🏆', tr(T.ai_s_best, { mode: S.mode === 'buy' ? T.ai_m_buy : T.ai_m_sell, ccy: S.ccy, bank: ok[0].name, rate: rate(st.best) }) + (ties === 1 ? ' ' + T.ai_s_tie1 : ties > 1 ? ' ' + tr(T.ai_s_tie, { n: ties }) : '')]);
@@ -508,11 +533,12 @@
       for (var i = ser.length - 1; i > 0 && (up ? ser[i] >= ser[i - 1] : ser[i] <= ser[i - 1]); i--) n++;
       if (n >= 2) lines.push(['🔁', tr(T.ai_s_streak, { dir: up ? T.ai_grow : T.ai_fall, n: n })]);
       var lo = Math.min.apply(null, ser), hi = Math.max.apply(null, ser), pos = hi > lo ? (now - lo) / (hi - lo) : .5;
-      lines.push(['🎯', tr(T.ai_s_range, { pos: pos > .75 ? T.ai_g_high : pos < .25 ? T.ai_g_low : T.ai_g_mid })]);
+      if (!nx) lines.push(['🎯', tr(T.ai_s_range, { pos: pos > .75 ? T.ai_g_high : pos < .25 ? T.ai_g_low : T.ai_g_mid })]);
       AI.gauge = { pos: pos, now: now, lo: lo, hi: hi };
     } else AI.gauge = null;
     var idx = bankIndex();
-    if (idx.length) lines.push(['⭐', tr(T.ai_s_leader, { bank: idx[0].name, score: fmt(idx[0].score, 0) })]);
+    var mv = dayMoves(), kind = S.mode === 'buy' ? T.ai_k_sell : T.ai_k_buy;
+    if (mv) lines.push(['🔄', mv.n ? tr(T.ai_s_moves, { ccy: S.ccy, kind: kind, n: mv.n, up: mv.up, down: mv.down }) : tr(T.ai_s_nomoves, { ccy: S.ccy, kind: kind })]);
     var key = JSON.stringify(lines);
     if (key !== AI.key) { AI.key = key; AI.lines = lines; if (AI.live) typeStory(); }
     drawGauge();

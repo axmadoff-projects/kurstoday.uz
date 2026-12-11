@@ -100,7 +100,17 @@ final class View
         return $this->data['cbu'] ?? [];
     }
 
-    public function cbuName(array $c): string
+    /** Tomorrow's CBU rates, once the CBU has published them (and only while they are still in the future). */
+    public function cbuNext(): array
+    {
+        $next = $this->data['cbu_next'] ?? null;
+        $today = $this->data['cbu']['USD']['date'] ?? '';
+        $local = (new DateTimeImmutable('now', new DateTimeZone('Asia/Tashkent')))->format('Y-m-d');
+        $d = $next['USD']['date'] ?? '';
+        return is_array($next) && $d > $today && $d > $local ? $next : [];
+    }
+
+        public function cbuName(array $c): string
     {
         return $this->lang === 'ru' ? $c['name_ru'] : $c['name_uz'];
     }
@@ -109,6 +119,14 @@ final class View
     public function bankCurrencies(): array
     {
         return array_values(array_filter($this->config['currencies'], fn($c) => !empty($this->data['banks'][$c])));
+    }
+
+    /** Some sources give a bank's Russian full name; the Uzbek pages use the short name people know. */
+    private const UZ_NAMES = ['nbu' => 'NBU', 'sanoat-qurilish-bank' => 'SQB'];
+
+    public static function bankName(string $slug, string $name, string $lang): string
+    {
+        return $lang === 'uz' ? (self::UZ_NAMES[$slug] ?? $name) : $name;
     }
 
     /**
@@ -130,7 +148,7 @@ final class View
             if ($ref && (($sell !== null && $sell < $ref * (1 - $tol)) || ($buy !== null && $buy > $ref * (1 + $tol)))) {
                 continue;
             }
-            $out[] = ['slug' => (string) $slug, 'name' => (string) $b['name'], 'buy' => $buy, 'sell' => $sell, 'site' => in_array($b['src'] ?? '', ['site', 'manual'], true)];
+            $out[] = ['slug' => (string) $slug, 'name' => self::bankName((string) $slug, (string) $b['name'], $this->lang), 'buy' => $buy, 'sell' => $sell, 'site' => in_array($b['src'] ?? '', ['site', 'manual'], true)];
         }
         return $out;
     }
@@ -205,11 +223,17 @@ final class View
         }
         $keys = ['col_bank', 'want_buy', 'want_sell', 'you_pay', 'you_get', 'rate_at', 'save_vs_worst', 'save_short', 'quick', 'best_badge', 'fair_badge',
                  'no_quote', 'src_site', 'src_site_t', 'src_agg_t', 'upd_at', 'chk_at', 'hist_fortnight', 'alt_dearer', 'alt_less', 'alt_more', 'no_results', 'show_all', 'show_less', 'sum', 'col_buy', 'col_sell', 'col_spread',
-                 'col_total', 'buy_hint', 'sell_hint', 'spread_hint', 'cbu_on', 'copied', 'share', 'same_rate', 'next_upd', 'you_receive', 'you_need', 'ai_s_tie1', 'ai_badge', 'ai_title', 'ai_lead', 'ai_t_sum', 'ai_t_spread', 'ai_t_trend', 'ai_t_rank', 'ai_t_gap', 'ai_gauge', 'ai_g_low', 'ai_g_mid', 'ai_g_high', 'ai_trend_lead', 'ai_rank_lead', 'ai_gap_lead', 'ai_best_n', 'ai_s_best', 'ai_s_tie', 'ai_s_gap', 'ai_s_avg', 'ai_s_week', 'ai_s_streak', 'ai_s_range', 'ai_s_leader', 'ai_m_buy', 'ai_m_sell', 'ai_up', 'ai_down', 'ai_flat', 'ai_grow', 'ai_fall', 'ai_dearer', 'ai_cheaper', 'ai_buy_hi', 'ai_buy_lo', 'ai_7d', 'ai_30d', 'ccy_names', 'sp_per', 'sp_of', 'sp_cbu', 'hist_title', 'bank_page', 'hist_day', 'hist_week', 'hist_month', 'hist_quarter', 'hist_year', 'hist_minmax', 'hist_changes_l', 'hist_cbu', 'hist_since', 'near_title', 'near_from_me', 'near_from_center', 'near_show', 'near_all', 'map_only', 'map_all', 'map_locate', 'col_spread', 'hist_changes', 'hist_empty', 'hist_loading', 'map_route', 'map_km', 'map_denied', 'map_near'];
+                 'col_total', 'buy_hint', 'sell_hint', 'spread_hint', 'cbu_on', 'copied', 'share', 'same_rate', 'next_upd', 'you_receive', 'you_need', 'ai_s_tie1', 'ai_badge', 'ai_title', 'ai_lead', 'ai_t_sum', 'ai_t_spread', 'ai_t_trend', 'ai_t_rank', 'ai_t_gap', 'ai_gauge', 'ai_g_low', 'ai_g_mid', 'ai_g_high', 'ai_trend_lead', 'ai_rank_lead', 'ai_gap_lead', 'ai_best_n', 'ai_s_best', 'ai_s_tie', 'ai_s_gap', 'ai_s_avg', 'ai_s_week', 'ai_s_streak', 'ai_s_range', 'ai_s_leader', 'ai_m_buy', 'ai_m_sell', 'ai_up', 'ai_down', 'ai_flat', 'ai_grow', 'ai_fall', 'ai_dearer', 'ai_cheaper', 'ai_buy_hi', 'ai_buy_lo', 'ai_7d', 'ai_30d', 'ai_next_cap', 'ai_next_today', 'ai_adv_up_buy', 'ai_adv_up_sell', 'ai_adv_down_buy', 'ai_adv_down_sell', 'ai_adv_flat', 'ai_s_next_up', 'ai_s_next_down', 'ai_s_moves', 'ai_s_nomoves', 'ai_k_sell', 'ai_k_buy', 'sp_moves_n', 'ccy_names', 'sp_per', 'sp_of', 'sp_cbu', 'hist_title', 'bank_page', 'hist_day', 'hist_week', 'hist_month', 'hist_quarter', 'hist_year', 'hist_minmax', 'hist_changes_l', 'hist_cbu', 'hist_since', 'near_title', 'near_from_me', 'near_from_center', 'near_show', 'near_all', 'map_only', 'map_all', 'map_locate', 'col_spread', 'hist_changes', 'hist_empty', 'hist_loading', 'map_route', 'map_km', 'map_denied', 'map_near'];
+        $next = [];
+        foreach ($this->cbuNext() as $code => $c) {
+            $next[$code] = ['r' => round($c['rate'] / max(1, $c['nominal']), 6), 'd' => round($c['rate'] / max(1, $c['nominal']) - ($cbu[$code]['r'] ?? 0), 2), 'date' => $c['date']];
+        }
         return json_encode([
             'lang'   => $this->lang,
             'banks'  => $banks,
             'cbu'    => $cbu,
+            'cbuNext' => $next ?: null,
+            'moves'  => $this->data['moves'] ?? null,
             'hist'   => $hist,
             't'      => array_intersect_key($this->t, array_flip($keys)),
             'months' => $this->t['months'],

@@ -43,7 +43,7 @@ final class Channel
 
     public function settings(): array
     {
-        $s = ($this->store->load('channel') ?? []) + ['chat' => '', 'lang' => 'ru', 'on' => false, 'schedule' => [], 'sent' => [], 'last' => null, 'alert_on' => true, 'alert_min' => 5];
+        $s = ($this->store->load('channel') ?? []) + ['chat' => '', 'lang' => 'ru', 'on' => false, 'schedule' => [], 'sent' => [], 'last' => null, 'alert_on' => true, 'alert_min' => 5, 'next_on' => true, 'next_sent' => ''];
         // One channel per language; older settings had a single channel with one language.
         $s['chats'] = ($s['chats'] ?? []) + ['uz' => '', 'ru' => ''];
         if ($s['chat'] !== '' && $s['chats']['uz'] === '' && $s['chats']['ru'] === '') {
@@ -639,6 +639,67 @@ final class Channel
         $s['sent'] = array_filter($s['sent'], fn($k) => substr($k, 0, 10) >= date('Y-m-d', $now - 7 * 86400), ARRAY_FILTER_USE_KEY);
         $this->save($s);
         return $done;
+    }
+
+    // ---------- tomorrow's CBU rate ----------
+
+    /** Text post with tomorrow's CBU rates and what it means for buying/selling dollars. */
+    public function nextText(string $lang): string
+    {
+        $v = $this->view($lang);
+        $next = $v->cbuNext();
+        if (!$next) return '';
+        $ru = $lang === 'ru';
+        $h = fn($x) => htmlspecialchars((string) $x, ENT_NOQUOTES);
+        $dt = new DateTimeImmutable($next['USD']['date']);
+        $months = self::L($lang)['months'];
+        $date = $dt->format('j') . ($ru ? ' ' : '-') . $months[(int) $dt->format('n') - 1];
+        $names = $ru ? ['USD' => 'Доллар', 'EUR' => 'Евро', 'RUB' => 'Рубль', 'KZT' => 'Тенге'] : ['USD' => 'Dollar', 'EUR' => 'Yevro', 'RUB' => 'Rubl', 'KZT' => 'Tenge'];
+        $out = '📅 <b>' . ($ru ? 'Курс ЦБ на завтра, ' . $date : 'Ertangi MB kursi, ' . $date) . "</b>\n\n";
+        $usdD = 0.0;
+        foreach (self::CCYS as $c) {
+            $n = $next[$c] ?? null; $t = $v->cbu()[$c] ?? null;
+            if (!$n || !$t) continue;
+            $r = $n['rate'] / max(1, $n['nominal']);
+            $d = round($r - $t['rate'] / max(1, $t['nominal']), 2);
+            if ($c === 'USD') $usdD = $d;
+            $out .= self::flag($c) . ' ' . $names[$c] . ': <b>' . self::rate(round($r, 2)) . '</b> ' . (self::arrow($d) ?: ($ru ? 'без изменений' : 'özgarişsiz')) . "\n";
+        }
+        $abs = self::rate(abs(round($usdD)));
+        $out .= "\n" . (abs($usdD) < 1
+            ? ($ru ? '➖ Курс доллара почти не меняется.' : '➖ Dollar kursi deyarli özgarmaydi.')
+            : ($usdD > 0
+                ? ($ru ? '⬆️ <b>Ожидается повышение курса доллара на +' . $abs . ' сум.</b> Банки обычно поднимают курсы следом, утром: купить выгоднее сегодня.'
+                       : '⬆️ <b>Dollar kursi +' . $abs . ' sömga oşişi kutilmoqda.</b> Banklar odatda ertalab kurslarni oşiradi: bugun sotib olgan ma’qul.')
+                : ($ru ? '⬇️ <b>Ожидается снижение курса доллара на −' . $abs . ' сум.</b> Банки обычно снижают курсы следом: продать выгоднее сегодня.'
+                       : '⬇️ <b>Dollar kursi −' . $abs . ' sömga pasayişi kutilmoqda.</b> Banklar odatda kurslarni pasaytiradi: bugun sotgan ma’qul.')))
+            . "\n\n📊 <a href=\"" . $this->site($lang, 'usd/') . '">' . $h($ru ? 'Курсы всех банков сейчас' : 'Barça banklar kurslari hozir') . "</a>\n" . $this->subLine($lang);
+        return $out;
+    }
+
+    /** From cron: posts tomorrow's CBU rate once, as soon as the CBU has published it (until 22:00). */
+    public function runCbuNext(?int $now = null): ?string
+    {
+        $s = $this->settings();
+        if (empty($s['next_on']) || !array_filter($s['chats'])) return null;
+        $next = $this->view('ru')->cbuNext();
+        $date = $next['USD']['date'] ?? '';
+        if ($date === '' || $s['next_sent'] === $date) return null;
+        $hour = (int) (new DateTimeImmutable('@' . ($now ?? time())))->setTimezone(new DateTimeZone('Asia/Tashkent'))->format('G');
+        if ($hour >= 22) return null;
+        foreach ($s['chats'] as $lang => $chat) {
+            if ($chat === '') continue;
+            try {
+                $this->sup->api('sendMessage', ['chat_id' => $chat, 'text' => $this->nextText($lang), 'parse_mode' => 'HTML', 'link_preview_options' => ['is_disabled' => true]]);
+            } catch (Throwable $e) {
+                $this->sup->log('error', 'Канал ' . $chat . ': пост «курс ЦБ на завтра» не отправлен: ' . $e->getMessage());
+            }
+        }
+        $s = $this->settings();
+        $s['next_sent'] = $date;
+        $this->save($s);
+        $this->sup->log('info', 'Канал: опубликован курс ЦБ на ' . $date);
+        return $date;
     }
 
     // ---------- rate change alerts ----------
