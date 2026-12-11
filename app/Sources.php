@@ -188,4 +188,48 @@ final class Sources
         $v = (float) $s;
         return $v > 0 ? $v : null;
     }
+
+    /**
+     * CBU archive for the /arxiv/ pages: every currency of every CBU date.
+     * Shape: ['names' => [CCY => [uz, ru]], 'days' => [Y-m-d => [CCY => [rate, nominal]]], 'asked' => [Y-m-d => 1]].
+     */
+    public static function addArchive(array $arc, array $rates, int $keepDays, ?string $today = null): array
+    {
+        $arc += ['names' => [], 'days' => [], 'asked' => []];
+        foreach ($rates as $c) {
+            if (($c['date'] ?? '') === '' || ($today !== null && $c['date'] > $today)) {
+                continue; // no date, or a future (tomorrow's) rate
+            }
+            $arc['days'][$c['date']][$c['code']] = [$c['rate'], $c['nominal']];
+            $arc['names'][$c['code']] = [$c['name_uz'], $c['name_ru']];
+        }
+        ksort($arc['days']);
+        $arc['days'] = array_slice($arc['days'], -$keepDays, null, true);
+        $oldest = array_key_first($arc['days']) ?? '';
+        $arc['asked'] = array_filter($arc['asked'], fn($d) => $d >= $oldest, ARRAY_FILTER_USE_KEY);
+        return $arc;
+    }
+
+    /**
+     * Each bank's last quote at or before $endTs, from bank_history rows [[ts, buy, sell], ...] of one currency.
+     * Banks with no record by then are left out.
+     * @return array<string, array{0: ?float, 1: ?float}>
+     */
+    public static function closeAt(array $hist, int $endTs): array
+    {
+        $out = [];
+        foreach ($hist as $slug => $rows) {
+            $last = null;
+            foreach ($rows as $r) {
+                if ((int) $r[0] > $endTs) {
+                    break;
+                }
+                $last = $r;
+            }
+            if ($last !== null) {
+                $out[(string) $slug] = [$last[1] !== null ? (float) $last[1] : null, $last[2] !== null ? (float) $last[2] : null];
+            }
+        }
+        return $out;
+    }
 }

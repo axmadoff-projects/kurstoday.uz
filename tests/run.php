@@ -9,6 +9,7 @@ require __DIR__ . '/../app/BankSites.php';
 require __DIR__ . '/../app/Site.php';
 require __DIR__ . '/../app/Stats.php';
 require __DIR__ . '/../app/Geo.php';
+require __DIR__ . '/../app/IndexNow.php';
 
 $fail = 0;
 function check(bool $ok, string $msg): void { global $fail; echo ($ok ? "ok   " : "FAIL ") . $msg . "\n"; if (!$ok) $fail++; }
@@ -123,6 +124,20 @@ $geo->build("$gd/in.csv.gz");
 check($geo->country('95.46.1.2') === 'UZ' && $geo->country('96.0.0.1') === 'US' && $geo->country('2001:7::5') === 'DE' && $geo->country('2001:8::1') === '' && $geo->country('x') === '', 'geo: v4/v6 lookup, ZZ = unknown');
 array_map('unlink', glob("$gd/*")); rmdir($gd);
 check(Stats::agent('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Version/17.0 Mobile/15E148 Safari/604.1') === 'Safari 17 · iOS · телефон', 'agent: iPhone Safari');
+
+// CBU archive and bank closing quotes (/arxiv/ pages).
+$arc = Sources::addArchive([], $cbu, 400, '2026-12-11');
+check(isset($arc['days']['2026-12-07']['USD']) && $arc['days']['2026-12-07']['USD'][0] === 12101.96, 'archive keeps CBU rate by date');
+check($arc['names']['USD'][0] !== '', 'archive keeps currency names');
+$fut = $cbu; foreach ($fut as &$r) { $r['date'] = '2026-12-12'; } unset($r);
+check(!isset(Sources::addArchive($arc, $fut, 400, '2026-12-11')['days']['2026-12-12']), 'archive skips future (tomorrow) rates');
+$many = $arc; for ($i = 1; $i <= 5; $i++) { $x = $cbu; foreach ($x as &$r) { $r['date'] = '2026-11-0' . $i; } unset($r); $many = Sources::addArchive($many, $x, 3, '2026-12-11'); }
+check(count($many['days']) === 3 && array_key_last($many['days']) === '2026-12-07', 'archive trimmed to newest days');
+$h = ['a' => [[100, 1.0, 2.0], [200, 3.0, 4.0]], 'b' => [[300, 5.0, 6.0]]];
+check(Sources::closeAt($h, 250) === ['a' => [3.0, 4.0]], 'closeAt: last quote by the time, banks without one left out');
+$body = json_decode(IndexNow::body('https://kurstoday.uz', ['https://kurstoday.uz/']), true);
+check($body['host'] === 'kurstoday.uz' && is_file(__DIR__ . '/../' . IndexNow::KEY . '.txt') && trim(file_get_contents(__DIR__ . '/../' . IndexNow::KEY . '.txt')) === IndexNow::KEY, 'IndexNow key file matches');
+check(count(IndexNow::dailyUrls('https://kurstoday.uz', ['USD'], ['nbu', 'bad slug'], '2026-12-11')) === 14, 'IndexNow daily URLs in both languages');
 
 echo $fail ? "\n$fail failed\n" : "\nall passed\n";
 exit($fail ? 1 : 0);

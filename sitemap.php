@@ -20,6 +20,12 @@ foreach ($data['banks'] ?? [] as $list) foreach ($list as $slug => $_) $slugs[$s
 ksort($slugs);
 foreach (array_keys($slugs) as $slug) if (preg_match('~^[a-z0-9-]{1,64}$~', (string) $slug)) $pages[] = ['bank/' . $slug . '/', '0.6', true];
 foreach (['about/', 'privacy/'] as $p) $pages[] = [$p, '0.3', false];
+// CBU archive: the list and one page per CBU date (content of a past date does not change).
+$arcDays = array_keys(($store->load('cbu_archive') ?? [])['days'] ?? []);
+if ($arcDays) {
+    $pages[] = ['arxiv/', '0.5', true];
+    foreach ($arcDays as $d) if (preg_match('~^\d{4}-\d{2}-\d{2}$~', (string) $d)) $pages[] = ['arxiv/' . $d . '/', '0.4', $d];
+}
 
 header('Content-Type: application/xml; charset=utf-8');
 header('Cache-Control: no-cache');
@@ -28,7 +34,7 @@ echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="h
 foreach (['/', '/ru/'] as $pre) {
     foreach ($pages as [$path, $prio, $live]) {
         $uz = $site . '/' . $path; $ru = $site . '/ru/' . $path;
-        $mod = $live ? $lastmod : date('c', filemtime(__DIR__ . '/app/info.php'));
+        $mod = is_string($live) ? $live : ($live ? $lastmod : date('c', filemtime(__DIR__ . '/app/info.php')));
         echo '  <url><loc>', $site . $pre . $path, '</loc><lastmod>', $mod, '</lastmod><priority>', $prio, '</priority>',
             '<xhtml:link rel="alternate" hreflang="uz" href="', $uz, '"/>',
             '<xhtml:link rel="alternate" hreflang="ru" href="', $ru, '"/>',

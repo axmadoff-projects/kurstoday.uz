@@ -129,7 +129,7 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
       <?php endforeach; ?>
     </nav>
     <?php $tg = (string) ($S['tg'][$view->lang] ?? $S['telegram_url'] ?? ''); ?>
-    <a class="tg" href="<?= $view->e($tg !== '' ? $tg : '#') ?>"<?= $tg !== '' ? ' target="_blank" rel="noopener"' : '' ?> data-track="telegram_header">
+    <a class="tg" aria-label="Telegram" href="<?= $view->e($tg !== '' ? $tg : '#') ?>"<?= $tg !== '' ? ' target="_blank" rel="noopener"' : '' ?> data-track="telegram_header">
       <span class="tg__ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21.5 4.3 2.9 11.5c-1.3.5-1.2 1.2-.2 1.5l4.8 1.5 1.8 5.6c.2.6.4.8.9.8.4 0 .6-.2.9-.5l2.4-2.3 4.9 3.6c.9.5 1.5.2 1.8-.8l3.2-15c.3-1.3-.5-1.9-1.4-1.6Zm-3.4 3.2-8.7 7.9-.3 3.4-1.5-4.8 10-6.3c.5-.3.9-.1.5.2Z" fill="currentColor"/></svg></span>
       <span class="tg__t"><?= $view->e($t['tg_cta']) ?></span><span class="tg__s"><?= $view->e($t['tg_short']) ?></span></a>
     <nav class="lang" aria-label="Language">
@@ -483,6 +483,7 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
       <?php endforeach; ?>
       <a href="<?= $view->lang === 'ru' ? '/ru/' : '/' ?>konverter/"><?= $view->lang === 'ru' ? 'Конвертер валют' : 'Valyuta konvertori' ?></a>
       <a href="<?= $view->lang === 'ru' ? '/ru/' : '/' ?>bank/"><?= $view->e($t['all_banks']) ?></a>
+      <a href="<?= $view->lang === 'ru' ? '/ru/' : '/' ?>arxiv/"><?= $view->lang === 'ru' ? 'Архив курсов ЦБ' : 'MB kurslari arxivi' ?></a>
       <a href="<?= $view->url($view->lang === 'ru' ? 'uz' : 'ru', $view->pageCcy) ?>"><?= $view->lang === 'ru' ? 'O‘zbekcha' : 'Русский' ?></a>
     </nav>
     <div class="foot__col foot__rates">

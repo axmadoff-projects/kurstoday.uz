@@ -18,6 +18,7 @@ require __DIR__ . '/../app/Store.php';
 require __DIR__ . '/../app/Branches.php';
 require __DIR__ . '/../app/BankSites.php';
 require __DIR__ . '/../app/Geo.php';
+require __DIR__ . '/../app/IndexNow.php';
 $config = require __DIR__ . '/../app/config.php';
 
 $store = new Store($config['storage']);
@@ -128,6 +129,30 @@ try {
     $data['errors'][] = 'history: ' . $e->getMessage();
 }
 
+// CBU archive for the /arxiv/ date pages: today's rates, then a few older days per run (all currencies).
+try {
+    $tz = new DateTimeZone('Asia/Tashkent');
+    $today = (new DateTimeImmutable('now', $tz))->format('Y-m-d');
+    $arc = $store->load('cbu_archive') ?? [];
+    if ($data['cbu']) {
+        $arc = Sources::addArchive($arc, $data['cbu'], $config['archive_days'], $today);
+    }
+    $asked = 0;
+    for ($i = 1; $i < $config['archive_days'] && $asked < $config['archive_backfill']; $i++) {
+        $day = (new DateTimeImmutable("-$i days", $tz))->format('Y-m-d');
+        if (isset($arc['days'][$day]) || isset($arc['asked'][$day])) {
+            continue;
+        }
+        $asked++;
+        // CBU answers with the rates in force that day; a weekend gives Friday's date, so remember we asked.
+        $arc = Sources::addArchive($arc, Sources::parseCbu(Http::get(sprintf($config['sources']['cbu_by_date'], $day), $config)), $config['archive_days'], $today);
+        $arc['asked'][$day] = 1;
+    }
+    $store->save($arc, 'cbu_archive');
+} catch (Throwable $e) {
+    $data['errors'][] = 'archive: ' . $e->getMessage();
+}
+
 // Bank branches from OpenStreetMap: refreshed once a week.
 $branchFile = $config['storage'] . '/branches.json';
 $forceBranches = in_array('--branches', $argv ?? [], true) && empty(($store->load('branches') ?? [])['items']); // deploy: retry while empty
@@ -177,6 +202,27 @@ foreach ($data['errors'] as $err) {
     $data['last_errors'][strtok($err, ':')] = ['at' => $now, 'error' => mb_substr($err, 0, 500)];
 }
 $data['checked'] = $now;
+// IndexNow (Bing, Yandex): once a day after 09:00 the pages that change daily, plus archive dates not sent yet.
+try {
+    $nowT = new DateTimeImmutable('now', new DateTimeZone('Asia/Tashkent'));
+    $in = $store->load('indexnow') ?? ['day' => '', 'arc' => []];
+    if ((int) $nowT->format('G') >= 9 && ($in['day'] ?? '') !== $nowT->format('Y-m-d') && !empty($data['banks'])) {
+        $arcDays = array_keys(($store->load('cbu_archive') ?? [])['days'] ?? []);
+        $slugs = [];
+        foreach ($data['banks'] as $list) foreach ($list as $s => $_) $slugs[$s] = true;
+        $site = rtrim($config['site_url'], '/');
+        $urls = IndexNow::dailyUrls($site, $config['currencies'], array_keys($slugs), $arcDays ? max($arcDays) : null);
+        foreach (array_diff($arcDays, $in['arc'] ?? []) as $d) {
+            $urls[] = $site . '/arxiv/' . $d . '/';
+            $urls[] = $site . '/ru/arxiv/' . $d . '/';
+        }
+        IndexNow::submit($site, array_values(array_unique($urls)), $config);
+        $store->save(['day' => $nowT->format('Y-m-d'), 'arc' => $arcDays, 'sent' => count($urls)], 'indexnow');
+    }
+} catch (Throwable $e) {
+    $data['errors'][] = 'indexnow: ' . $e->getMessage();
+}
+
 $store->save($data);
 
 foreach ($data['errors'] as $err) {

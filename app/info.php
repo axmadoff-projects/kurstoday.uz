@@ -98,7 +98,7 @@ $otherName = $C[$other][$ru ? 'ru' : 'uz'][0];
 <header class="top"><div class="wrap top__in">
   <a class="kt-logo" href="<?= $home ?>" aria-label="KursToday"><?= kt_logo() ?></a>
   <?php if ($tg !== ''): ?>
-  <a class="tg" href="<?= $e($tg) ?>" target="_blank" rel="noopener" data-track="telegram_header">
+  <a class="tg" aria-label="Telegram" href="<?= $e($tg) ?>" target="_blank" rel="noopener" data-track="telegram_header">
     <span class="tg__ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21.5 4.3 2.9 11.5c-1.3.5-1.2 1.2-.2 1.5l4.8 1.5 1.8 5.6c.2.6.4.8.9.8.4 0 .6-.2.9-.5l2.4-2.3 4.9 3.6c.9.5 1.5.2 1.8-.8l3.2-15c.3-1.3-.5-1.9-1.4-1.6Zm-3.4 3.2-8.7 7.9-.3 3.4-1.5-4.8 10-6.3c.5-.3.9-.1.5.2Z" fill="currentColor"/></svg></span>
     <span class="tg__t"><?= $ru ? 'Следите за курсами в Telegram' : 'Kurslarni Telegramda kuzating' ?></span><span class="tg__s">Telegram</span></a>
   <?php endif; ?>
@@ -153,6 +153,7 @@ $otherName = $C[$other][$ru ? 'ru' : 'uz'][0];
   <nav>
     <?php foreach ($config['currencies'] as $c): ?><a href="<?= $home . strtolower($c) ?>/"><?= $c ?></a><?php endforeach; ?>
     <a href="<?= ($ru ? '/ru/' : '/') . $other ?>/"><?= $e($otherName) ?></a>
+    <a href="<?= $home ?>arxiv/"><?= $ru ? 'Архив' : 'Arxiv' ?></a>
   </nav>
   <p>© <?= date('Y') ?> kurstoday.uz</p>
 </div></footer>

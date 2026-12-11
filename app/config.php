@@ -28,6 +28,9 @@ return [
     // CBU history for charts: days kept, and how many missing days to backfill per cron run.
     'history_days'     => 30,
     'history_backfill' => 8,
+    // CBU archive pages (/arxiv/): days kept, and how many old days to fetch per cron run.
+    'archive_days'     => 400,
+    'archive_backfill' => 25,
     // How long per-bank rate changes are kept (seconds): one week.
     'bank_history_seconds' => 400 * 86400,
     'branches_max_age' => 7 * 86400,

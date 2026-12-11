@@ -30,6 +30,16 @@ if (preg_match('~^/(ru/)?bank(?:/([a-z0-9-]{1,64}))?(/?)$~', $reqPath, $bm)) {
     require __DIR__ . '/app/bank.php';
     exit;
 }
+if (preg_match('~^/(ru/)?arxiv(?:/(\d{4}-\d{2}-\d{2}))?(/?)$~', $reqPath, $am)) {
+    if ($am[3] === '') {
+        header('Location: ' . $reqPath . '/', true, 301);
+        exit;
+    }
+    $ru = $am[1] !== '';
+    $ARC_DATE = ($am[2] ?? '') !== '' ? $am[2] : null;
+    require __DIR__ . '/app/archive.php';
+    exit;
+}
 if (preg_match('~^/(ru/)?konverter(?:/(\d{1,5})-(usd|eur|rub))?(/?)$~', $reqPath, $cm)) {
     if ($cm[4] === '') {
         header('Location: ' . $reqPath . '/', true, 301);
