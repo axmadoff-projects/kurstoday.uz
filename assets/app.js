@@ -814,6 +814,30 @@
     var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/assets/vendor/leaflet/leaflet.css'; document.head.appendChild(css);
     return loadScript('/assets/vendor/leaflet/leaflet.js');
   }
+  // Base map: OSM raster tiles, or (?map=new) OpenFreeMap vector tiles drawn by MapLibre; falls back to raster if they do not load.
+  var VECTOR = /(^|[?&])map=new(&|$)/.test(location.search) || D.map === 'vector';
+  function rasterLayer(map) {
+    return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(map);
+  }
+  function baseLayer(map) {
+    if (!VECTOR) return rasterLayer(map);
+    var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/assets/vendor/maplibre/maplibre-gl.css'; document.head.appendChild(css);
+    var done = false, fallback = function () { if (done) return; done = true; if (gl) map.removeLayer(gl); rasterLayer(map); }, gl = null;
+    var timer = setTimeout(fallback, 8000);
+    loadScript('/assets/vendor/maplibre/maplibre-gl.js').then(function () { return loadScript('/assets/vendor/maplibre/leaflet-maplibre-gl.js'); }).then(function () {
+      if (done) return;
+      gl = L.maplibreGL({
+        style: 'https://tiles.openfreemap.org/styles/positron',
+        attribution: '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+      }).addTo(map);
+      var m = gl.getMaplibreMap();
+      m.once('load', function () { if (!done) { done = true; clearTimeout(timer); } });
+      m.on('error', function (e) { if (!m.loaded() && e && e.error && /style|fetch|Failed/i.test(String(e.error.message || ''))) { clearTimeout(timer); fallback(); } });
+    }).catch(function () { clearTimeout(timer); fallback(); });
+  }
   function km(a, b) {
     var R = 6371, dLat = (b[0] - a[0]) * Math.PI / 180, dLon = (b[1] - a[1]) * Math.PI / 180;
     var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a[0] * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
@@ -873,10 +897,8 @@
     if (M.ready) return M.ready;
     return M.ready = loadLeaflet().then(function () {
       M.map = L.map('m-map', { scrollWheelZoom: false, preferCanvas: true }).setView([41.3111, 69.2797], 12);
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-      }).addTo(M.map);
+      M.map.attributionControl.setPrefix(false); // no "Leaflet" prefix with a flag; the map data credit stays
+      baseLayer(M.map);
       M.layer = L.layerGroup().addTo(M.map);
       M.map.on('moveend', function () { if (!M.me) listNear(); });
       drawMap();
