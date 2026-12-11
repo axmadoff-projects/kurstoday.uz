@@ -77,9 +77,15 @@ final class Channel
     }
 
     /** Best banks to buy the currency (lowest sell) and to sell it (highest buy). */
+    /** Banks that quote both buy and sell: posts leave out banks with a missing side ("—"). */
+    private static function quoted(View $v, string $ccy): array
+    {
+        return array_values(array_filter($v->banks($ccy), fn($b) => $b['buy'] !== null && $b['sell'] !== null));
+    }
+
     private function best(View $v, string $ccy, int $n): array
     {
-        $rows = $v->banks($ccy);
+        $rows = self::quoted($v, $ccy);
         $buy = array_values(array_filter($rows, fn($b) => $b['sell'] !== null));
         usort($buy, fn($a, $b) => $a['sell'] <=> $b['sell'] ?: strnatcasecmp($a['name'], $b['name']));
         $sell = array_values(array_filter($rows, fn($b) => $b['buy'] !== null));
@@ -87,14 +93,14 @@ final class Channel
         $tie = fn(array $list, string $k) => count(array_filter($list, fn($b) => $b[$k] === ($list[0][$k] ?? null)));
         return [
             'buy' => array_slice($buy, 0, $n), 'sell' => array_slice($sell, 0, $n), 'all' => $rows,
-            'buyTie' => $tie($buy, 'sell'), 'sellTie' => $tie($sell, 'buy'), 'count' => count($rows),
+            'buyTie' => $tie($buy, 'sell'), 'sellTie' => $tie($sell, 'buy'), 'count' => count($v->banks($ccy)),
         ];
     }
 
     /** All banks, the most profitable first: cheapest to buy the currency; on a tie, the one that pays more when you sell. */
     private static function ranked(View $v, string $ccy): array
     {
-        $rows = $v->banks($ccy);
+        $rows = self::quoted($v, $ccy);
         usort($rows, fn($a, $b) => ($a['sell'] ?? INF) <=> ($b['sell'] ?? INF) ?: ($b['buy'] ?? -INF) <=> ($a['buy'] ?? -INF) ?: strnatcasecmp($a['name'], $b['name']));
         return $rows;
     }
@@ -214,7 +220,7 @@ final class Channel
         return self::flag($ccy) . ' <b>' . $h($title) . "</b>\n📆 " . $dmy . ' · 🕑 ' . $time . ($cb ? "\n🏛 " . $h($L['cbu']) . ': <b>' . self::rate($cb['rate']) . '</b> ' . self::arrow($cb['diff']) : '') . "\n\n"
             . '<pre>' . $h(rtrim($tbl)) . "</pre>\n"
             . '• ' . $h($lang === 'ru' ? 'лучший курс' : 'eng yaxshi kurs') . "\n\n"
-            . '📊 <a href="' . $this->site($lang, strtolower($ccy) . '/') . '">' . $h(sprintf($L['cap_all'], count($rows))) . "</a>\n" . $this->subLine($lang);
+            . '📊 <a href="' . $this->site($lang, strtolower($ccy) . '/') . '">' . $h(sprintf($L['cap_all'], count($v->banks($ccy)))) . "</a>\n" . $this->subLine($lang);
     }
 
     private function subLine(string $lang): string
@@ -507,7 +513,7 @@ final class Channel
             $v = $this->view($lang);
             $id = 0;
             foreach (self::SERIES as $c) {
-                if (!$v->banks($c)) continue; // no bank quotes for this currency today
+                if (!self::quoted($v, $c)) continue; // no bank quotes for this currency today
                 $id = $this->send('table', $c, $lang);
                 sleep(2);
             }
@@ -627,7 +633,7 @@ final class Channel
     private function usdSnapshot(): array
     {
         $out = [];
-        foreach ($this->view('ru')->banks('USD') as $b) {
+        foreach (self::quoted($this->view('ru'), 'USD') as $b) {
             $out[$b['slug']] = [$b['buy'], $b['sell']];
         }
         return $out;
