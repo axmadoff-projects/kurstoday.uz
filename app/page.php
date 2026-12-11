@@ -161,7 +161,7 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
   <section class="hero">
     <div class="wrap hero__in">
       <div class="hero__head">
-        <p class="eyebrow"><span class="dot"></span><?= $view->e($t['updated']) ?> <?= $view->e($view->time($view->data['checked'] ?? null)) ?><span class="js-next"></span></p>
+        <p class="eyebrow"><span class="dot"></span><?= $view->e(strtr($t['updated_at'], ['{time}' => $view->time($view->data['checked'] ?? null)])) ?><span class="js-next"></span></p>
         <h1><?= $view->e($view->meta('h1')) ?></h1>
         <?php if ($answer !== ''):
           // Same text as before; bank names and amounts only get highlight tags.
@@ -446,7 +446,7 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
     <div class="foot__brand">
       <a class="kt-logo kt-logo--dark" href="<?= $view->url($view->lang, '') ?>" aria-label="KursToday"><?= kt_logo() ?></a>
       <p><?= $view->e($view->tr('lead', ['n' => $nBanks])) ?></p>
-      <p class="foot__live"><span class="dot"></span><?= $view->e($t['updated']) ?> <?= $view->e($view->time($view->data['checked'] ?? null)) ?></p>
+      <p class="foot__live"><span class="dot"></span><?= $view->e(strtr($t['updated_at'], ['{time}' => $view->time($view->data['checked'] ?? null)])) ?></p>
     </div>
     <nav class="foot__col" aria-label="<?= $view->e($t['ccy_links']) ?>">
       <b><?= $view->e($t['ccy_links']) ?></b>

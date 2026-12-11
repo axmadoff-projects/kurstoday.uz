@@ -216,7 +216,7 @@ header('Cache-Control: no-cache');
       </nav>
       <h1><?= $e($h1) ?></h1>
       <p class="bh__lead m-sr"><?= $e($lead) ?></p>
-      <p class="bh__upd"><span class="dot"></span><?= $e($t['updated']) ?> <?= $e($view->time($checked)) ?></p>
+      <p class="bh__upd"><span class="dot"></span><?= $e(strtr($t['updated_at'], ['{time}' => $view->time($checked)])) ?></p>
     </div>
   </section>
 
