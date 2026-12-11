@@ -1548,3 +1548,8 @@ a.bt__r span:first-child { color: var(--blue); font-weight: 700; }
 .inf__copy { margin: 10px 0 4px; border: 0; cursor: pointer; font: inherit; font-weight: 700; }
 .inf__prev { position: sticky; top: 90px; }
 @media (max-width: 760px) { .inf { grid-template-columns: 1fr; } .inf__prev { position: static; } }
+
+/* CLS: the finder's runner-up list and rate line are filled by JS; keep their room so the page below does not jump. */
+#f-rate:empty::before { content: "\00a0"; }
+#f-alt:empty { min-height: 172px; }
+@media (max-width: 600px) { #f-alt:empty { min-height: 148px; } .win__head { min-height: 28px; } }

@@ -1,0 +1,15 @@
+# KursToday
+
+> KursToday (kurstoday.uz) compares currency exchange rates in banks of Uzbekistan: buy and sell rates of USD, EUR, RUB, GBP and KZT in about 28 banks, checked every 30 minutes on the banks' official websites, plus the official rate of the Central Bank of Uzbekistan (cbu.uz). Free, not affiliated with any bank. Languages: Uzbek (/) and Russian (/ru/).
+
+## Main pages
+- [Best rates today (uz)](https://kurstoday.uz/): where to buy or sell currency most profitably right now
+- [Курсы валют в банках Узбекистана (ru)](https://kurstoday.uz/ru/)
+- [Dollar rate in banks](https://kurstoday.uz/ru/usd/), [Euro](https://kurstoday.uz/ru/eur/), [Ruble](https://kurstoday.uz/ru/rub/)
+- [All banks and their rates](https://kurstoday.uz/ru/bank/)
+- [Currency converter to sum](https://kurstoday.uz/ru/konverter/)
+- [Central Bank rate archive by date](https://kurstoday.uz/ru/arxiv/)
+
+## About the data
+- [Sources and update frequency](https://kurstoday.uz/ru/about/)
+- Bank rates are cash rates in branches; banks may change them during the day. Times on the site are Tashkent time (UTC+5).

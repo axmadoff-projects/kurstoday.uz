@@ -54,10 +54,15 @@ final class View
     public function meta(string $key): string
     {
         if ($this->pageCcy && isset($this->t['ccy_' . $key])) {
-            return $this->tr('ccy_' . $key, [
+            $out = $this->tr('ccy_' . $key, [
                 'name' => $this->t['ccy_names'][$this->pageCcy] ?? $this->pageCcy,
                 'gen'  => $this->t['ccy_gen'][$this->pageCcy] ?? $this->pageCcy,
             ] + $this->metaVars());
+            // Titles over 60 characters get cut in Google: drop the tail after the colon (long currency names).
+            if ($key === 'title' && mb_strlen($out) > 60) {
+                $out = preg_replace('/: [^|]+ \|/u', ' |', $out);
+            }
+            return $out;
         }
         return $this->tr($key, $this->metaVars());
     }

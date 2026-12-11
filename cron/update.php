@@ -21,6 +21,12 @@ require __DIR__ . '/../app/Geo.php';
 require __DIR__ . '/../app/IndexNow.php';
 $config = require __DIR__ . '/../app/config.php';
 
+// Keep the cron log small: past 1 MB only its last 200 KB stay.
+$cronLog = $config['storage'] . '/cron.log';
+if (is_file($cronLog) && filesize($cronLog) > 1048576) {
+    $tail = (string) file_get_contents($cronLog, false, null, filesize($cronLog) - 204800);
+    @file_put_contents($cronLog, substr($tail, (int) strpos($tail, "\n") + 1), LOCK_EX);
+}
 $store = new Store($config['storage']);
 // One writer of rates.json at a time: cron/cbu-next.php (every 5 min) skips its turn while this run holds the lock.
 $lockFh = fopen($config['storage'] . '/update.lock', 'c');
