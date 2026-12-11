@@ -28,6 +28,7 @@ final class Channel
     private const W = 1080;
     private string $fonts;
     private array $c = [];
+    private array $cbuNow = [];
 
     public function __construct(private array $config, private Store $store, private Support $sup)
     {
@@ -90,6 +91,14 @@ final class Channel
         ];
     }
 
+    /** All banks, the most profitable first: cheapest to buy the currency; on a tie, the one that pays more when you sell. */
+    private static function ranked(View $v, string $ccy): array
+    {
+        $rows = $v->banks($ccy);
+        usort($rows, fn($a, $b) => ($a['sell'] ?? INF) <=> ($b['sell'] ?? INF) ?: ($b['buy'] ?? -INF) <=> ($a['buy'] ?? -INF) ?: strnatcasecmp($a['name'], $b['name']));
+        return $rows;
+    }
+
     private function cbuOf(View $v, string $ccy): ?array
     {
         $c = $v->cbu()[$ccy] ?? null;
@@ -101,6 +110,9 @@ final class Channel
         return $lang === 'ru' ? [
             'ccy' => ['USD' => 'доллара', 'EUR' => 'евро', 'RUB' => 'рубля', 'KZT' => 'тенге'],
             'title_top' => 'Курс %s в банках', 'title_table' => 'Курс %s во всех банках', 'title_cbu' => 'Курсы валют на сегодня',
+            'h_top' => ['Топ-5 банков: где выгодно', 'обменять %s сегодня'], 'h_table' => ['Актуальный курс %s', 'в банках Узбекистана'], 'h_cbu' => ['Курсы валют', 'на сегодня в Узбекистане'],
+            'acc' => ['USD' => 'доллар', 'EUR' => 'евро', 'RUB' => 'рубль', 'KZT' => 'тенге'],
+            'cbu_official' => 'ОФИЦИАЛЬНЫЙ КУРС ЦБ РУз', 'sum' => 'сум', 'sorted' => 'сверху самые выгодные',
             'buy_h' => 'Где купить дешевле', 'sell_h' => 'Где продать дороже', 'bank' => 'Банк', 'buy' => 'Покупка', 'sell' => 'Продажа',
             'cbu' => 'Курс ЦБ', 'cbu_short' => 'ЦБ', 'more' => 'и ещё %d с тем же курсом', 'footer' => 'Все банки, конвертер и карта отделений',
             'best_buy' => 'Купить дешевле', 'best_sell' => 'Продать дороже', 'updated' => 'обновлено',
@@ -110,6 +122,9 @@ final class Channel
         ] : [
             'ccy' => ['USD' => 'dollar', 'EUR' => 'yevro', 'RUB' => 'rubl', 'KZT' => 'tenge'],
             'title_top' => 'Banklarda %s kursi', 'title_table' => 'Barcha banklarda %s kursi', 'title_cbu' => 'Bugungi valyuta kurslari',
+            'h_top' => ['Top-5 bank: %sni bugun', 'qayerda almashtirish foydali'], 'h_table' => ['%s kursi', 'Oʻzbekiston banklarida'], 'h_cbu' => ['Bugungi valyuta', 'kurslari Oʻzbekistonda'],
+            'acc' => ['USD' => 'dollar', 'EUR' => 'yevro', 'RUB' => 'rubl', 'KZT' => 'tenge'],
+            'cbu_official' => 'MARKAZIY BANK RASMIY KURSI', 'sum' => 'soʻm', 'sorted' => 'yuqorida eng foydalilari',
             'buy_h' => 'Qayerda arzon sotib olish', 'sell_h' => 'Qayerda qimmat sotish', 'bank' => 'Bank', 'buy' => 'Sotib olish', 'sell' => 'Sotish',
             'cbu' => 'MB kursi', 'cbu_short' => 'MB', 'more' => 'yana %d ta bank shu kursda', 'footer' => 'Barcha banklar, konverter va filiallar xaritasi',
             'best_buy' => 'Arzon sotib olish', 'best_sell' => 'Qimmat sotish', 'updated' => 'yangilandi',
@@ -183,8 +198,7 @@ final class Channel
         $L = self::L($lang);
         [$date, $time, $dmy] = $this->stamp($v, $lang);
         $h = fn($s) => htmlspecialchars((string) $s, ENT_NOQUOTES);
-        $rows = $v->banks($ccy);
-        usort($rows, fn($a, $b) => ($a['sell'] ?? INF) <=> ($b['sell'] ?? INF) ?: strnatcasecmp($a['name'], $b['name']));
+        $rows = self::ranked($v, $ccy);
         $minSell = min(array_map(fn($b) => $b['sell'] ?? INF, $rows) ?: [INF]);
         $maxBuy = max(array_map(fn($b) => $b['buy'] ?? -INF, $rows) ?: [-INF]);
         $pad = fn(string $s, int $w, bool $left = true) => $left ? $s . str_repeat(' ', max(0, $w - mb_strlen($s))) : str_repeat(' ', max(0, $w - mb_strlen($s))) . $s;
@@ -222,6 +236,10 @@ final class Channel
             throw new RuntimeException('На сервере нет PHP-расширения GD (картинки). Установите php8.3-gd или используйте текстовый пост.');
         }
         $v = $this->view($lang);
+        $this->cbuNow = [];
+        foreach (['USD', 'EUR', 'RUB', 'KZT', 'GBP', 'CNY'] as $c) {
+            if ($x = $this->cbuOf($v, $c)) { $this->cbuNow[$c] = $x; }
+        }
         $im = match ($kind) {
             'table' => $this->drawTable($v, $ccy, $lang),
             'cbu' => $this->drawCbu($v, $lang),
@@ -282,33 +300,60 @@ final class Channel
         return $im;
     }
 
-    /** Brand header: navy-to-blue gradient, logo, title, date line, CBU chip. Returns its height. */
-    private function header($im, string $title, string $sub, ?string $chip, int $h = 300): int
+    /**
+     * Header of every picture: currency badge, two-line title, then a white strip with the date and time
+     * on the left and the official CBU rate ("1 $ = 12 101,96 сум") on the right. Returns its height.
+     */
+    private function header($im, string $ccy, string $l1, string $l2, string $when, string $lang, int $h = 380): int
     {
         for ($x = 0; $x < self::W; $x++) {
             $t = $x / self::W;
             $r = (int) (7 + (22 - 7) * $t); $g = (int) (26 + (82 - 26) * $t); $b = (int) (92 + (240 - 92) * $t);
             imageline($im, $x, 0, $x, $h, imagecolorallocate($im, $r, $g, $b));
         }
-        // faint grid like the site's panels
         $grid = $this->col($im, '#ffffff', 118);
         for ($x = 0; $x < self::W; $x += 36) { imageline($im, $x, 0, $x, $h, $grid); }
         for ($y = 0; $y < $h; $y += 36) { imageline($im, 0, $y, self::W, $y, $grid); }
+        // brand, top right
         $logo = __DIR__ . '/../logo/icon-192.png';
+        $bw = $this->tw('kurstoday.uz', 24, 800);
         if (is_file($logo) && ($lg = @imagecreatefrompng($logo))) {
-            imagecopyresampled($im, $lg, 60, 56, 0, 0, 76, 76, imagesx($lg), imagesy($lg));
+            imagecopyresampled($im, $lg, self::W - 60 - $bw - 46, 38, 0, 0, 36, 36, imagesx($lg), imagesy($lg));
             imagedestroy($lg);
         }
-        $this->txt($im, 'KursToday', 34, 800, 154, 92, '#ffffff');
-        $this->txt($im, 'kurstoday.uz', 24, 500, 155, 126, '#ffffff', 'l', 0, 40);
-        if ($chip) {
-            $cw = $this->tw($chip, 26, 700) + 44;
-            $this->rrect($im, self::W - 60 - $cw, 66, self::W - 60, 120, 27, $this->col($im, '#ffffff'));
-            $this->txt($im, $chip, 26, 800, self::W - 60 - intdiv($cw, 2), 103, '#1652f0', 'c');
+        $this->txt($im, 'kurstoday.uz', 24, 800, self::W - 60, 65, '#ffffff', 'r');
+        // currency badge
+        imagefilledellipse($im, 122, 158, 132, 132, $this->col($im, '#ffffff'));
+        imagefilledellipse($im, 122, 158, 112, 112, $this->col($im, '#e9effe'));
+        $sym = self::sym($ccy);
+        if ($sym === '₸') {
+            $blue = $this->col($im, '#1652f0');
+            imagefilledrectangle($im, 96, 120, 148, 130, $blue);
+            imagefilledrectangle($im, 96, 140, 148, 150, $blue);
+            imagefilledrectangle($im, 117, 140, 127, 198, $blue);
+        } else {
+            $this->txt($im, $sym, 76, 800, 122, 186, '#1652f0', 'c');
         }
-        $this->txt($im, $title, 58, 800, 60, 216, '#ffffff', 'l', self::W - 120);
-        $this->txt($im, $sub, 28, 500, 62, 262, '#ffffff', 'l', 0, 30);
+        // title
+        $this->txt($im, $l1, 46, 800, 214, 140, '#ffffff', 'l', self::W - 274);
+        $this->txt($im, $l2, 46, 800, 214, 196, '#ffffff', 'l', self::W - 274);
+        // strip: date and time | official CBU rate
+        $this->rrect($im, 40, 250, self::W - 40, 346, 22, $this->col($im, '#ffffff'));
+        $this->txt($im, $when, 34, 800, 76, 311, '#0e1a33');
+        $L = self::L($lang);
+        $cb = $this->cbuNow[$ccy] ?? null;
+        if ($cb) {
+            $val = self::num($cb['rate'] * $cb['nominal'], 2) . ' ' . $L['sum'];
+            $this->txt($im, $L['cbu_official'], 20, 700, self::W - 76, 284, '#6b7891', 'r');
+            $vw = $this->txt($im, $val, 36, 800, self::W - 76, 328, '#12a150', 'r');
+            $this->txt($im, $cb['nominal'] . ' ' . ($sym === '₸' ? 'KZT' : $sym) . ' =', 36, 800, self::W - 76 - $vw - 12, 328, '#0e1a33', 'r');
+        }
         return $h;
+    }
+
+    private static function sym(string $ccy): string
+    {
+        return ['USD' => '$', 'EUR' => '€', 'RUB' => '₽', 'KZT' => '₸', 'GBP' => '£', 'CNY' => '¥'][$ccy] ?? $ccy;
     }
 
     private function footer($im, int $y, string $lang): void
@@ -327,14 +372,14 @@ final class Channel
     private function drawTop(View $v, string $ccy, string $lang)
     {
         $L = self::L($lang);
-        [$date, $time] = $this->stamp($v, $lang);
+        [$date, $time, $dmy] = $this->stamp($v, $lang);
         $b = $this->best($v, $ccy, 5);
         $cb = $this->cbuOf($v, $ccy);
         $im = $this->canvas(1350);
-        $this->header($im, sprintf($L['title_top'], $L['ccy'][$ccy]), $date . ' · ' . $L['updated'] . ' ' . $time, $cb ? $L['cbu_short'] . ' ' . self::rate($cb['rate']) : null);
-        $y = 350;
+        $this->header($im, $ccy, sprintf($L['h_top'][0], $L['acc'][$ccy]), sprintf($L['h_top'][1], $L['acc'][$ccy]), $dmy . '   ' . $time, $lang);
+        $y = 408;
         foreach ([['buy', 'sell', $L['buy_h'], '#12a150', $b['buyTie']], ['sell', 'buy', $L['sell_h'], '#1652f0', $b['sellTie']]] as [$list, $key, $head, $accent, $tie]) {
-            $cardH = 420;
+            $cardH = 400;
             $this->rrect($im, 40, $y, self::W - 40, $y + $cardH, 28, $this->col($im, '#ffffff'));
             imagefilledrectangle($im, 40, $y + 28, 48, $y + $cardH - 28, $this->col($im, $accent));
             $this->txt($im, $head, 32, 800, 80, $y + 62, '#0e1a33');
@@ -348,12 +393,12 @@ final class Channel
                 $this->txt($im, (string) ($i + 1), 26, 700, 90, $ry, '#8a95ab');
                 $this->txt($im, self::short($row['slug'], $row['name'], $lang), 32, $i === 0 ? 800 : 700, 130, $ry, '#0e1a33', 'l', 560);
                 $this->txt($im, self::rate($row[$key]), 36, 800, self::W - 90, $ry, $best ? $accent : '#0e1a33', 'r');
-                $ry += 62;
+                $ry += 58;
             }
             if ($tie > 5) {
                 $this->txt($im, sprintf($L['more'], $tie - 5), 24, 500, 130, $y + $cardH - 22, '#6b7891');
             }
-            $y += $cardH + 30;
+            $y += $cardH + 24;
         }
         $this->footer($im, 1350 - 50, $lang);
         return $im;
@@ -362,23 +407,25 @@ final class Channel
     private function drawTable(View $v, string $ccy, string $lang)
     {
         $L = self::L($lang);
-        [$date, $time] = $this->stamp($v, $lang);
-        $rows = $v->banks($ccy);
-        usort($rows, fn($a, $b) => ($a['sell'] ?? INF) <=> ($b['sell'] ?? INF) ?: strnatcasecmp($a['name'], $b['name']));
+        [$date, $time, $dmy] = $this->stamp($v, $lang);
+        $rows = self::ranked($v, $ccy);
         $rows = array_slice($rows, 0, 24);
         $minSell = min(array_map(fn($b) => $b['sell'] ?? INF, $rows) ?: [INF]);
         $maxBuy = max(array_map(fn($b) => $b['buy'] ?? -INF, $rows) ?: [-INF]);
         $cb = $this->cbuOf($v, $ccy);
         $rowH = 50;
-        $h = max(760, 330 + 70 + count($rows) * $rowH + 20 + 130);
+        $h = max(800, 400 + 70 + count($rows) * $rowH + 20 + 130);
         $im = $this->canvas($h);
-        $this->header($im, sprintf($L['title_table'], $L['ccy'][$ccy]), $date . ' · ' . $L['updated'] . ' ' . $time, $cb ? $L['cbu_short'] . ' ' . self::rate($cb['rate']) : null);
-        $top = 330;
+        $this->header($im, $ccy, sprintf($L['h_table'][0], $lang === 'ru' ? $L['ccy'][$ccy] : mb_convert_case($L['acc'][$ccy], MB_CASE_TITLE)), $L['h_table'][1], $dmy . '   ' . $time, $lang);
+        $top = 400;
         $this->rrect($im, 40, $top, self::W - 40, $top + 70 + count($rows) * $rowH + 20, 28, $this->col($im, '#ffffff'));
         $cBuy = 760; $cSell = self::W - 80;
         $this->txt($im, mb_strtoupper($L['bank']), 22, 700, 80, $top + 50, '#6b7891');
         $this->txt($im, mb_strtoupper($L['buy']), 22, 700, $cBuy, $top + 50, '#6b7891', 'r');
-        $this->txt($im, mb_strtoupper($L['sell']), 22, 700, $cSell, $top + 50, '#6b7891', 'r');
+        $this->txt($im, mb_strtoupper($L['sell']), 22, 800, $cSell, $top + 50, '#12a150', 'r');
+        $sw = $this->tw(mb_strtoupper($L['sell']), 22, 800);
+        $this->triangle($im, $cSell - $sw - 16, $top + 48, false, '#12a150');
+        $this->txt($im, '↓ ' . $L['sorted'], 20, 500, 80 + $this->tw(mb_strtoupper($L['bank']), 22, 700) + 18, $top + 50, '#8a95ab');
         $y = $top + 70;
         foreach ($rows as $i => $r) {
             if ($i % 2 === 0) {
@@ -407,15 +454,15 @@ final class Channel
     private function drawCbu(View $v, string $lang)
     {
         $L = self::L($lang);
-        [$date, $time] = $this->stamp($v, $lang);
-        $im = $this->canvas(1350);
-        $this->header($im, $L['title_cbu'], $date, null);
+        [$date, $time, $dmy] = $this->stamp($v, $lang);
+        $im = $this->canvas(1440);
+        $this->header($im, 'USD', $L['h_cbu'][0], $L['h_cbu'][1], $dmy . '   ' . $time, $lang);
         // CBU cards: 3 x 2
         $list = array_values(array_filter(['USD', 'EUR', 'RUB', 'GBP', 'KZT', 'CNY'], fn($c) => $this->cbuOf($v, $c)));
         $cw = 316; $ch = 170; $gx = 26;
-        $this->txt($im, $L['cbu'], 30, 800, 60, 372, '#0e1a33');
+        $this->txt($im, $L['cbu'], 30, 800, 60, 436, '#0e1a33');
         foreach (array_slice($list, 0, 6) as $i => $c) {
-            $x = 40 + ($i % 3) * ($cw + $gx); $y = 400 + intdiv($i, 3) * ($ch + 22);
+            $x = 40 + ($i % 3) * ($cw + $gx); $y = 464 + intdiv($i, 3) * ($ch + 22);
             $cb = $this->cbuOf($v, $c);
             $this->rrect($im, $x, $y, $x + $cw, $y + $ch, 24, $this->col($im, '#ffffff'));
             $this->txt($im, $c . ($cb['nominal'] > 1 ? ' ×' . $cb['nominal'] : ''), 26, 800, $x + 28, $y + 50, '#6b7891');
@@ -427,7 +474,7 @@ final class Channel
             }
         }
         // best bank rates per currency
-        $y = 400 + 2 * ($ch + 22) + 30;
+        $y = 464 + 2 * ($ch + 22) + 30;
         $this->txt($im, $L['best_buy'] . ' / ' . mb_strtolower($L['best_sell']), 30, 800, 60, $y + 12, '#0e1a33');
         $y += 40;
         foreach (['USD', 'EUR', 'RUB'] as $c) {
@@ -441,7 +488,7 @@ final class Channel
             }
             $y += 134;
         }
-        $this->footer($im, 1350 - 50, $lang);
+        $this->footer($im, 1440 - 50, $lang);
         return $im;
     }
 
