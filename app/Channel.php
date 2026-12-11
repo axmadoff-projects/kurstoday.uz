@@ -121,15 +121,15 @@ final class Channel
             'months' => ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'],
         ] : [
             'ccy' => ['USD' => 'dollar', 'EUR' => 'yevro', 'RUB' => 'rubl', 'KZT' => 'tenge'],
-            'title_top' => 'Banklarda %s kursi', 'title_table' => 'Barcha banklarda %s kursi', 'title_cbu' => 'Bugungi valyuta kurslari',
-            'h_top' => ['Top-5 bank: %sni bugun', 'qayerda almashtirish foydali'], 'h_table' => ['%s kursi', 'Oʻzbekiston banklarida'], 'h_cbu' => ['Bugungi valyuta', 'kurslari Oʻzbekistonda'],
+            'title_top' => 'Banklarda %s kursi', 'title_table' => 'Barça banklarda %s kursi', 'title_cbu' => 'Bugungi valyuta kurslari',
+            'h_top' => ['Top-5 bank: %sni bugun', 'qayerda almaştiriş foydali'], 'h_table' => ['%s kursi', 'Özbekiston banklarida'], 'h_cbu' => ['Bugungi valyuta', 'kurslari Özbekistonda'],
             'acc' => ['USD' => 'dollar', 'EUR' => 'yevro', 'RUB' => 'rubl', 'KZT' => 'tenge'],
-            'cbu_official' => 'MARKAZIY BANK RASMIY KURSI', 'sum' => 'soʻm', 'sorted' => 'yuqorida eng foydalilari',
-            'buy_h' => 'Qayerda arzon sotib olish', 'sell_h' => 'Qayerda qimmat sotish', 'bank' => 'Bank', 'buy' => 'Sotib olish', 'sell' => 'Sotish',
-            'cbu' => 'MB kursi', 'cbu_short' => 'MB', 'more' => 'yana %d ta bank shu kursda', 'footer' => 'Barcha banklar, konverter va filiallar xaritasi',
-            'best_buy' => 'Arzon sotib olish', 'best_sell' => 'Qimmat sotish', 'updated' => 'yangilandi',
-            'cap_buy' => 'Eng arzon sotib olish', 'cap_sell' => 'Eng qimmat sotish', 'cap_all' => 'Barcha banklar (%d), konverter va filiallar xaritasi',
-            'cap_note' => 'Kurs kun davomida oʻzgarishi mumkin, ammo biz har 30 daqiqada tekshiramiz va oʻzgarish boʻlsa, xabar beramiz.', 'cap_sub' => 'Obuna boʻlish', 'same' => '+ yana %d', 'banks_n' => 'bank',
+            'cbu_official' => 'MARKAZIY BANK RASMIY KURSI', 'sum' => 'söm', 'sorted' => 'yuqorida eng foydalilari',
+            'buy_h' => 'Qayerda arzon sotib oliş', 'sell_h' => 'Qayerda qimmat sotiş', 'bank' => 'Bank', 'buy' => 'Sotib oliş', 'sell' => 'Sotiş',
+            'cbu' => 'MB kursi', 'cbu_short' => 'MB', 'more' => 'yana %d ta bank şu kursda', 'footer' => 'Barça banklar, konverter va filiallar xaritasi',
+            'best_buy' => 'Arzon sotib oliş', 'best_sell' => 'Qimmat sotiş', 'updated' => 'yangilandi',
+            'cap_buy' => 'Eng arzon sotib oliş', 'cap_sell' => 'Eng qimmat sotiş', 'cap_all' => 'Barça banklar (%d), konverter va filiallar xaritasi',
+            'cap_note' => 'Kurs kun davomida özgarişi mumkin, ammo biz har 30 daqiqada tekşiramiz va özgariş bölsa, xabar beramiz.', 'cap_sub' => 'Obuna böliş', 'same' => '+ yana %d', 'banks_n' => 'bank',
             'months' => ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'],
         ];
     }
@@ -202,7 +202,7 @@ final class Channel
         $minSell = min(array_map(fn($b) => $b['sell'] ?? INF, $rows) ?: [INF]);
         $maxBuy = max(array_map(fn($b) => $b['buy'] ?? -INF, $rows) ?: [-INF]);
         $pad = fn(string $s, int $w, bool $left = true) => $left ? $s . str_repeat(' ', max(0, $w - mb_strlen($s))) : str_repeat(' ', max(0, $w - mb_strlen($s))) . $s;
-        $tbl = $pad($L['bank'], 14) . $pad($L['buy'] === 'Покупка' ? 'Покуп.' : 'Olish', 8, false) . $pad($L['sell'] === 'Продажа' ? 'Прод.' : 'Sotish', 8, false) . "\n";
+        $tbl = $pad($L['bank'], 14) . $pad($L['buy'] === 'Покупка' ? 'Покуп.' : 'Oliş', 8, false) . $pad($L['sell'] === 'Продажа' ? 'Прод.' : 'Sotiş', 8, false) . "\n";
         foreach (array_slice($rows, 0, 15) as $b) {
             $name = mb_strimwidth(self::short($b['slug'], $b['name'], $lang), 0, 13, '…');
             $buy = $b['buy'] !== null ? self::num($b['buy']) . ($b['buy'] == $maxBuy ? '•' : ' ') : '—  ';
@@ -731,14 +731,14 @@ final class Channel
             $arrow = $a === null || $b === null ? '' : ($b > $a ? ' 🔺' : ' 🔻');
             return ($a === null ? '—' : self::rate($a)) . ' → <b>' . ($b === null ? '—' : self::rate($b)) . '</b>' . $arrow;
         };
-        $out = '🔔 <b>' . ($ru ? 'Курс доллара изменился в ' . count($changed) . ' ' . self::plural(count($changed), 'банке', 'банках', 'банках') : count($changed) . ' ta bankda dollar kursi oʻzgardi') . "</b>\n"
+        $out = '🔔 <b>' . ($ru ? 'В течение дня курс доллара изменился в ' . count($changed) . ' ' . self::plural(count($changed), 'банке', 'банках', 'банках') : 'Kun davomida ' . count($changed) . ' ta bankda dollar kursi özgardi') . "</b>\n"
             . '📆 ' . $dmy . ' · 🕑 ' . $time . "\n\n";
         $i = 0;
         foreach ($changed as $slug => [$old, $new]) {
             if (++$i > 12) break;
             $out .= '🏦 <b>' . $h($names[$slug] ?? $slug) . "</b>\n"
-                . '   ' . ($ru ? 'Покупка' : 'Sotib olish') . ': ' . $fmt($old[0], $new[0]) . "\n"
-                . '   ' . ($ru ? 'Продажа' : 'Sotish') . ': ' . $fmt($old[1], $new[1]) . "\n";
+                . '   ' . ($ru ? 'Покупка' : 'Sotib oliş') . ': ' . $fmt($old[0], $new[0]) . "\n"
+                . '   ' . ($ru ? 'Продажа' : 'Sotiş') . ': ' . $fmt($old[1], $new[1]) . "\n";
         }
         if (count($changed) > 12) {
             $out .= ($ru ? '…и ещё ' . (count($changed) - 12) : '…yana ' . (count($changed) - 12) . ' ta bank') . "\n";
