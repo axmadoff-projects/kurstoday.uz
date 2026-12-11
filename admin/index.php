@@ -997,7 +997,7 @@ function pageChannel(Channel $chn, Support $sup, string $csrf): void
     $ccy = in_array($_GET['ccy'] ?? '', Channel::CCYS, true) ? $_GET['ccy'] : 'USD';
     $bot = $sup->settings();
     $gd = Channel::gdReady();
-    $sched = $s['schedule'] ?: [['time' => '09:00', 'kind' => 'cbu', 'ccy' => 'USD'], ['time' => '10:00', 'kind' => 'top', 'ccy' => 'USD'], ['time' => '14:00', 'kind' => 'table', 'ccy' => 'USD'], ['time' => '18:00', 'kind' => 'top', 'ccy' => 'USD']];
+    $sched = $s['schedule'] ?: [['time' => '09:00', 'kind' => 'series', 'ccy' => 'USD'], ['time' => '13:00', 'kind' => 'top', 'ccy' => 'USD'], ['time' => '18:00', 'kind' => 'top', 'ccy' => 'USD']];
     $slots = [];
     for ($h = 6; $h <= 23; $h++) { foreach (['00', '30'] as $m) { $slots[] = sprintf('%02d:%s', $h, $m); } }
     $posts = array_values(array_filter($sup->logLines(300), fn($r) => str_starts_with($r['x'], 'Канал:')));
@@ -1020,7 +1020,12 @@ function pageChannel(Channel $chn, Support $sup, string $csrf): void
         <form method="post" class="post">
           <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="kind" value="<?= $k ?>"><input type="hidden" name="ccy" value="<?= $ccy ?>"><input type="hidden" name="lang" value="<?= $lang ?>">
           <b><?= h($name) ?></b>
-          <?php if ($k === 'text' || !$gd): ?><div class="post__txt"><?= strip_tags($chn->text($ccy, $lang), '<b><i><pre><a>') ?></div>
+          <?php if ($k === 'series'): ?><div class="post__txt">Публикует подряд, с паузой 2 секунды:
+<?php foreach (Channel::SERIES as $i => $c): ?><?= $i + 1 ?>. Таблица всех банков: <?= $c ?>
+<?php endforeach; ?><?= count(Channel::SERIES) + 1 ?>. Карточка топ-5: USD
+
+Валюта, по которой сегодня нет курсов банков, пропускается. Превью таблиц: выберите валюту вверху.</div>
+          <?php elseif ($k === 'text' || !$gd): ?><div class="post__txt"><?= strip_tags($chn->text($ccy, $lang), '<b><i><pre><a>') ?></div>
           <?php else: ?><a href="<?= h($q($k)) ?>" target="_blank"><img src="<?= h($q($k)) ?>" alt="" loading="lazy"></a>
             <details><summary>Подпись к картинке</summary><div class="post__txt"><?= strip_tags($chn->caption($k, $ccy, $lang), '<b><i><a>') ?></div></details><?php endif; ?>
           <?php $here = $s['chats'][$lang]; ?>

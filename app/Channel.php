@@ -15,12 +15,15 @@ require_once __DIR__ . '/Site.php';
 final class Channel
 {
     public const KINDS = [
+        'series' => 'Утренняя серия: таблицы KZT → RUB → EUR → USD, в конце топ-5 USD',
         'top'   => 'Карточка: где выгоднее купить и продать (топ-5)',
         'table' => 'Таблица всех банков',
         'cbu'   => 'Утренний обзор: курс ЦБ и лучшие курсы',
         'text'  => 'Только текст (таблица в сообщении)',
     ];
-    public const CCYS = ['USD', 'EUR', 'RUB'];
+    public const CCYS = ['USD', 'EUR', 'RUB', 'KZT'];
+    /** The morning series: less popular currencies first, the dollar table last, then the top-5 dollar card. */
+    public const SERIES = ['KZT', 'RUB', 'EUR', 'USD'];
 
     private const W = 1080;
     private string $fonts;
@@ -96,22 +99,22 @@ final class Channel
     private static function L(string $lang): array
     {
         return $lang === 'ru' ? [
-            'ccy' => ['USD' => 'доллара', 'EUR' => 'евро', 'RUB' => 'рубля'],
+            'ccy' => ['USD' => 'доллара', 'EUR' => 'евро', 'RUB' => 'рубля', 'KZT' => 'тенге'],
             'title_top' => 'Курс %s в банках', 'title_table' => 'Курс %s во всех банках', 'title_cbu' => 'Курсы валют на сегодня',
             'buy_h' => 'Где купить дешевле', 'sell_h' => 'Где продать дороже', 'bank' => 'Банк', 'buy' => 'Покупка', 'sell' => 'Продажа',
             'cbu' => 'Курс ЦБ', 'cbu_short' => 'ЦБ', 'more' => 'и ещё %d с тем же курсом', 'footer' => 'Все банки, конвертер и карта отделений',
             'best_buy' => 'Купить дешевле', 'best_sell' => 'Продать дороже', 'updated' => 'обновлено',
             'cap_buy' => 'Купить выгоднее всего', 'cap_sell' => 'Продать выгоднее всего', 'cap_all' => 'Все банки (%d), конвертер и карта отделений',
-            'cap_note' => 'Курс может меняться в течение дня, уточняйте в банке.', 'cap_sub' => 'Подписаться', 'same' => '+ ещё %d', 'banks_n' => 'банков',
+            'cap_note' => 'Курс может меняться в течение дня, но мы проверяем курсы каждые 30 минут и сообщим, если они изменятся.', 'cap_sub' => 'Подписаться', 'same' => '+ ещё %d', 'banks_n' => 'банков',
             'months' => ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'],
         ] : [
-            'ccy' => ['USD' => 'dollar', 'EUR' => 'yevro', 'RUB' => 'rubl'],
+            'ccy' => ['USD' => 'dollar', 'EUR' => 'yevro', 'RUB' => 'rubl', 'KZT' => 'tenge'],
             'title_top' => 'Banklarda %s kursi', 'title_table' => 'Barcha banklarda %s kursi', 'title_cbu' => 'Bugungi valyuta kurslari',
             'buy_h' => 'Qayerda arzon sotib olish', 'sell_h' => 'Qayerda qimmat sotish', 'bank' => 'Bank', 'buy' => 'Sotib olish', 'sell' => 'Sotish',
             'cbu' => 'MB kursi', 'cbu_short' => 'MB', 'more' => 'yana %d ta bank shu kursda', 'footer' => 'Barcha banklar, konverter va filiallar xaritasi',
             'best_buy' => 'Arzon sotib olish', 'best_sell' => 'Qimmat sotish', 'updated' => 'yangilandi',
             'cap_buy' => 'Eng arzon sotib olish', 'cap_sell' => 'Eng qimmat sotish', 'cap_all' => 'Barcha banklar (%d), konverter va filiallar xaritasi',
-            'cap_note' => 'Kurs kun davomida o‘zgarishi mumkin, bankdan aniqlang.', 'cap_sub' => 'Obuna bo‘lish', 'same' => '+ yana %d', 'banks_n' => 'bank',
+            'cap_note' => 'Kurs kun davomida oʻzgarishi mumkin, ammo biz har 30 daqiqada tekshiramiz va oʻzgarish boʻlsa, xabar beramiz.', 'cap_sub' => 'Obuna boʻlish', 'same' => '+ yana %d', 'banks_n' => 'bank',
             'months' => ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'],
         ];
     }
@@ -145,7 +148,7 @@ final class Channel
         $sub = $this->subLine($lang);
         if ($kind === 'cbu') {
             $out = '🗓 <b>' . $h($L['title_cbu']) . ' · ' . $dmy . "</b>\n\n";
-            foreach (self::CCYS as $c) {
+            foreach (['USD', 'EUR', 'RUB'] as $c) {
                 $cb = $this->cbuOf($v, $c);
                 $b = $this->best($v, $c, 1);
                 if (!$cb) continue;
@@ -247,6 +250,7 @@ final class Channel
     /** Text with its baseline at y; align l|r|c relative to x. Long text is cut to maxW with an ellipsis. */
     private function txt($im, string $s, float $px, int $w, int $x, int $y, string $color, string $align = 'l', int $maxW = 0, int $alpha = 0): int
     {
+        $s = strtr($s, ['ʻ' => '‘', 'ʼ' => '’']); // Manrope has no U+02BB/02BC
         if ($maxW > 0 && $this->tw($s, $px, $w) > $maxW) {
             while (mb_strlen($s) > 1 && $this->tw($s . '…', $px, $w) > $maxW) {
                 $s = mb_substr($s, 0, -1);
@@ -366,7 +370,7 @@ final class Channel
         $maxBuy = max(array_map(fn($b) => $b['buy'] ?? -INF, $rows) ?: [-INF]);
         $cb = $this->cbuOf($v, $ccy);
         $rowH = 50;
-        $h = max(1350, 300 + 40 + 70 + count($rows) * $rowH + 140);
+        $h = max(760, 330 + 70 + count($rows) * $rowH + 20 + 130);
         $im = $this->canvas($h);
         $this->header($im, sprintf($L['title_table'], $L['ccy'][$ccy]), $date . ' · ' . $L['updated'] . ' ' . $time, $cb ? $L['cbu_short'] . ' ' . self::rate($cb['rate']) : null);
         $top = 330;
@@ -426,7 +430,7 @@ final class Channel
         $y = 400 + 2 * ($ch + 22) + 30;
         $this->txt($im, $L['best_buy'] . ' / ' . mb_strtolower($L['best_sell']), 30, 800, 60, $y + 12, '#0e1a33');
         $y += 40;
-        foreach (self::CCYS as $c) {
+        foreach (['USD', 'EUR', 'RUB'] as $c) {
             $b = $this->best($v, $c, 1);
             if (!$b['buy'] || !$b['sell']) continue;
             $this->rrect($im, 40, $y, self::W - 40, $y + 118, 24, $this->col($im, '#ffffff'));
@@ -451,6 +455,16 @@ final class Channel
         $chat = $s['chats'][$lang] ?? '';
         if ($chat === '') {
             throw new RuntimeException('Не указан канал для языка ' . strtoupper($lang) . '.');
+        }
+        if ($kind === 'series') {
+            $v = $this->view($lang);
+            $id = 0;
+            foreach (self::SERIES as $c) {
+                if (!$v->banks($c)) continue; // no bank quotes for this currency today
+                $id = $this->send('table', $c, $lang);
+                sleep(2);
+            }
+            return $this->send('top', 'USD', $lang);
         }
         if ($kind === 'text' || !self::gdReady()) {
             $r = $this->sup->api('sendMessage', ['chat_id' => $chat, 'text' => $this->text($ccy, $lang), 'parse_mode' => 'HTML', 'link_preview_options' => ['is_disabled' => true]]);
