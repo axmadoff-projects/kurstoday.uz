@@ -167,6 +167,10 @@ try {
     foreach (Channel::fromConfig($config)->runSchedule() as $posted) {
         echo "[$now] channel: posted $posted\n";
     }
+    $changed = Channel::fromConfig($config)->runAlerts();
+    if ($changed) {
+        echo "[$now] channel: USD changed in $changed banks, alert posted\n";
+    }
 } catch (Throwable $e) {
     fwrite(STDERR, "[$now] channel: " . $e->getMessage() . "\n");
 }

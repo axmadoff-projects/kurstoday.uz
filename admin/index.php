@@ -218,6 +218,8 @@ if (in_array($action, ['channel_save', 'channel_send'], true)) {
                 $cs['chats'][$l] = $chat;
             }
             $cs['on'] = isset($_POST['on']);
+            $cs['alert_on'] = isset($_POST['alert_on']);
+            $cs['alert_min'] = max(2, min(30, (int) ($_POST['alert_min'] ?? 5)));
             $sched = [];
             foreach ((array) ($_POST['s_time'] ?? []) as $i => $tm) {
                 $kind = (string) ($_POST['s_kind'][$i] ?? '');
@@ -230,7 +232,7 @@ if (in_array($action, ['channel_save', 'channel_send'], true)) {
             ksort($sched);
             $cs['schedule'] = array_values($sched);
             $chn->save($cs);
-            logAction($store, 'Telegram-канал: настройки (' . ($cs['on'] ? 'автопостинг включён, ' : 'автопостинг выключен, ') . count($cs['schedule']) . ' постов в день)');
+            logAction($store, 'Telegram-канал: настройки (' . ($cs['on'] ? 'автопостинг включён, ' : 'автопостинг выключен, ') . count($cs['schedule']) . ' постов в день, уведомления ' . ($cs['alert_on'] ? 'от ' . $cs['alert_min'] . ' банков' : 'выключены') . ')');
             flash('Сохранено.' . ($cs['on'] && $cs['schedule'] ? ' Посты будут выходить по расписанию.' : ''));
         } else {
             $kind = array_key_exists($_POST['kind'] ?? '', Channel::KINDS) ? $_POST['kind'] : 'top';
@@ -1057,6 +1059,13 @@ function pageChannel(Channel $chn, Support $sup, string $csrf): void
         <button type="button" class="btn btn--line btn--sm" onclick="var r=document.querySelector('#sched .sched__row:last-child');var c=r.cloneNode(true);c.querySelector('select').value='';r.after(c)">+ Добавить время</button>
       </div>
       <label class="row-sw"><span class="sw"><input type="checkbox" name="on" value="1"<?= $s['on'] ? ' checked' : '' ?>><i></i></span> Публиковать по расписанию автоматически</label>
+      <?php $ap = $chn->alertPreview(array_key_first(array_filter($s['chats'])) ?: 'ru'); ?>
+      <div><b>Уведомления об изменении курса доллара</b>
+        <p class="muted">Проверка после каждого обновления курсов (каждые 30 минут, с 08:00 до 21:00). Если с последнего поста про доллар курс покупки или продажи поменялся хотя бы в N банках, в каналы уходит текстовый пост: какие банки, было → стало, лучшие курсы и ссылка на все банки. Сейчас изменился в <?= (int) $ap['count'] ?> банк(ах).</p>
+        <label class="row-sw"><span class="sw"><input type="checkbox" name="alert_on" value="1"<?= !empty($s['alert_on']) ? ' checked' : '' ?>><i></i></span> Публиковать автоматически</label>
+        <label>Минимум банков с изменением<input class="in" type="number" name="alert_min" min="2" max="30" value="<?= (int) $s['alert_min'] ?>" style="max-width:120px"></label>
+        <details><summary>Как выглядит пост<?= $ap['sample'] ? ' (пример)' : '' ?></summary><div class="post__txt"><?= strip_tags($ap['text'], '<b><i><a>') ?></div></details>
+      </div>
       <div class="bar"><button class="btn" name="action" value="channel_save">Сохранить</button><span class="muted">По расписанию пост уходит во все указанные каналы, каждому на своём языке. «Утренний обзор» показывает все валюты.</span></div>
     </form>
 

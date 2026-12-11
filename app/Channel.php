@@ -43,7 +43,7 @@ final class Channel
 
     public function settings(): array
     {
-        $s = ($this->store->load('channel') ?? []) + ['chat' => '', 'lang' => 'ru', 'on' => false, 'schedule' => [], 'sent' => [], 'last' => null];
+        $s = ($this->store->load('channel') ?? []) + ['chat' => '', 'lang' => 'ru', 'on' => false, 'schedule' => [], 'sent' => [], 'last' => null, 'alert_on' => true, 'alert_min' => 5];
         // One channel per language; older settings had a single channel with one language.
         $s['chats'] = ($s['chats'] ?? []) + ['uz' => '', 'ru' => ''];
         if ($s['chat'] !== '' && $s['chats']['uz'] === '' && $s['chats']['ru'] === '') {
@@ -606,6 +606,10 @@ final class Channel
             try {
                 $s['sent'][$key] = $this->sendAll($item['kind'], $item['ccy'] ?? 'USD');
                 $done[] = $key;
+                if (($item['ccy'] ?? 'USD') === 'USD' || in_array($item['kind'], ['series', 'cbu'], true)) {
+                    // the alert counts changes from what was just published
+                    $s['alert_base'] = ['day' => $day, 'q' => $this->usdSnapshot()];
+                }
             } catch (Throwable $e) {
                 $s['sent'][$key] = 0; // do not retry every run; the error is in the log
                 $this->sup->log('error', 'Канал: пост по расписанию ' . $item['time'] . ' не отправлен: ' . $e->getMessage());
@@ -615,5 +619,140 @@ final class Channel
         $s['sent'] = array_filter($s['sent'], fn($k) => substr($k, 0, 10) >= date('Y-m-d', $now - 7 * 86400), ARRAY_FILTER_USE_KEY);
         $this->save($s);
         return $done;
+    }
+
+    // ---------- rate change alerts ----------
+
+    /** USD quotes now: slug => [buy, sell]. */
+    private function usdSnapshot(): array
+    {
+        $out = [];
+        foreach ($this->view('ru')->banks('USD') as $b) {
+            $out[$b['slug']] = [$b['buy'], $b['sell']];
+        }
+        return $out;
+    }
+
+    /**
+     * Called from cron after each rate update. When the dollar rate changed in at least alert_min banks
+     * since the last published dollar post or alert, posts what changed to every language channel.
+     * Works in the daytime only (08:00-21:00); overnight changes are covered by the morning posts.
+     */
+    public function runAlerts(?int $now = null): ?int
+    {
+        $s = $this->settings();
+        if (empty($s['alert_on']) || !array_filter($s['chats'])) {
+            return null;
+        }
+        $now ??= time();
+        $local = (new DateTimeImmutable('@' . $now))->setTimezone(new DateTimeZone('Asia/Tashkent'));
+        $day = $local->format('Y-m-d');
+        $cur = $this->usdSnapshot();
+        $base = $s['alert_base'] ?? [];
+        $hour = (int) $local->format('G');
+        if (empty($base['q']) || ($base['day'] ?? '') !== $day || $hour < 8 || $hour >= 21) {
+            // a new day (or night): start counting from the current rates
+            $s['alert_base'] = ['day' => $day, 'q' => $cur];
+            $this->save($s);
+            return null;
+        }
+        $changed = [];
+        foreach ($cur as $slug => [$buy, $sell]) {
+            $old = $base['q'][$slug] ?? null;
+            if ($old && ($old[0] != $buy || $old[1] != $sell)) {
+                $changed[$slug] = [$old, [$buy, $sell]];
+            }
+        }
+        $min = max(1, (int) ($s['alert_min'] ?? 5));
+        if (count($changed) < $min) {
+            return null;
+        }
+        $n = 0;
+        foreach ($s['chats'] as $lang => $chat) {
+            if ($chat === '') continue;
+            try {
+                $this->sup->api('sendMessage', ['chat_id' => $chat, 'text' => $this->alertText($changed, $lang), 'parse_mode' => 'HTML', 'link_preview_options' => ['is_disabled' => true]]);
+                $n++;
+            } catch (Throwable $e) {
+                $this->sup->log('error', 'Канал ' . $chat . ': уведомление об изменении курса не отправлено: ' . $e->getMessage());
+            }
+        }
+        $s = $this->settings();
+        $s['alert_base'] = ['day' => $day, 'q' => $cur];
+        $s['alert_last'] = $now;
+        $this->save($s);
+        if ($n) {
+            $this->sup->log('info', 'Канал: уведомление, курс доллара изменился в ' . count($changed) . ' банках');
+        }
+        return count($changed);
+    }
+
+    /** Changes counted so far against the base, and a text preview (sample data when nothing has changed yet). */
+    public function alertPreview(string $lang): array
+    {
+        $s = $this->settings();
+        $cur = $this->usdSnapshot();
+        $changed = [];
+        foreach ($cur as $slug => [$buy, $sell]) {
+            $old = $s['alert_base']['q'][$slug] ?? null;
+            if ($old && ($old[0] != $buy || $old[1] != $sell)) $changed[$slug] = [$old, [$buy, $sell]];
+        }
+        $count = count($changed);
+        $sample = false;
+        if ($count < 2) {
+            $sample = true;
+            $changed = [];
+            foreach (array_slice($cur, 0, max(2, (int) $s['alert_min']), true) as $slug => [$buy, $sell]) {
+                $changed[$slug] = [[$buy === null ? null : $buy - 20, $sell === null ? null : $sell - 10], [$buy, $sell]];
+            }
+        }
+        return ['count' => $count, 'sample' => $sample, 'text' => $this->alertText($changed, $lang)];
+    }
+
+    /** After a dollar post the alert counts changes from what was just published. */
+    public function resetAlertBase(): void
+    {
+        $s = $this->settings();
+        $s['alert_base'] = ['day' => (new DateTimeImmutable('now', new DateTimeZone('Asia/Tashkent')))->format('Y-m-d'), 'q' => $this->usdSnapshot()];
+        $this->save($s);
+    }
+
+    public function alertText(array $changed, string $lang): string
+    {
+        $v = $this->view($lang);
+        $L = self::L($lang);
+        $ru = $lang === 'ru';
+        [, $time, $dmy] = $this->stamp($v, $lang);
+        $h = fn($x) => htmlspecialchars((string) $x, ENT_NOQUOTES);
+        $names = [];
+        foreach ($v->banks('USD') as $b) { $names[$b['slug']] = self::short($b['slug'], $b['name'], $lang); }
+        $fmt = function (?float $a, ?float $b): string {
+            if ($a == $b) return $b === null ? '—' : self::rate($b);
+            $arrow = $a === null || $b === null ? '' : ($b > $a ? ' 🔺' : ' 🔻');
+            return ($a === null ? '—' : self::rate($a)) . ' → <b>' . ($b === null ? '—' : self::rate($b)) . '</b>' . $arrow;
+        };
+        $out = '🔔 <b>' . ($ru ? 'Курс доллара изменился в ' . count($changed) . ' ' . self::plural(count($changed), 'банке', 'банках', 'банках') : count($changed) . ' ta bankda dollar kursi oʻzgardi') . "</b>\n"
+            . '📆 ' . $dmy . ' · 🕑 ' . $time . "\n\n";
+        $i = 0;
+        foreach ($changed as $slug => [$old, $new]) {
+            if (++$i > 12) break;
+            $out .= '🏦 <b>' . $h($names[$slug] ?? $slug) . "</b>\n"
+                . '   ' . ($ru ? 'Покупка' : 'Sotib olish') . ': ' . $fmt($old[0], $new[0]) . "\n"
+                . '   ' . ($ru ? 'Продажа' : 'Sotish') . ': ' . $fmt($old[1], $new[1]) . "\n";
+        }
+        if (count($changed) > 12) {
+            $out .= ($ru ? '…и ещё ' . (count($changed) - 12) : '…yana ' . (count($changed) - 12) . ' ta bank') . "\n";
+        }
+        $b = $this->best($v, 'USD', 1);
+        $out .= "\n";
+        if ($b['buy']) $out .= '🟢 ' . $h($L['cap_buy']) . ': <b>' . $h(self::short($b['buy'][0]['slug'], $b['buy'][0]['name'], $lang)) . ' — ' . self::rate($b['buy'][0]['sell']) . "</b>\n";
+        if ($b['sell']) $out .= '🔵 ' . $h($L['cap_sell']) . ': <b>' . $h(self::short($b['sell'][0]['slug'], $b['sell'][0]['name'], $lang)) . ' — ' . self::rate($b['sell'][0]['buy']) . "</b>\n";
+        return $out . "\n📊 <a href=\"" . $this->site($lang, 'usd/') . '">' . $h(sprintf($L['cap_all'], $b['count'])) . "</a>\n" . $this->subLine($lang);
+    }
+
+    private static function plural(int $n, string $one, string $few, string $many): string
+    {
+        $m10 = $n % 10; $m100 = $n % 100;
+        return $m10 === 1 && $m100 !== 11 ? $one : ($m10 >= 2 && $m10 <= 4 && ($m100 < 12 || $m100 > 14) ? $few : $many);
     }
 }
