@@ -39,7 +39,14 @@ final class Channel
 
     public function settings(): array
     {
-        return ($this->store->load('channel') ?? []) + ['chat' => '', 'lang' => 'ru', 'on' => false, 'schedule' => [], 'sent' => [], 'last' => null];
+        $s = ($this->store->load('channel') ?? []) + ['chat' => '', 'lang' => 'ru', 'on' => false, 'schedule' => [], 'sent' => [], 'last' => null];
+        // One channel per language; older settings had a single channel with one language.
+        $s['chats'] = ($s['chats'] ?? []) + ['uz' => '', 'ru' => ''];
+        if ($s['chat'] !== '' && $s['chats']['uz'] === '' && $s['chats']['ru'] === '') {
+            $s['chats'][$s['lang']] = $s['chat'];
+        }
+        unset($s['chat'], $s['lang']);
+        return $s;
     }
 
     public function save(array $s): void { $this->store->save($s, 'channel'); }
@@ -195,7 +202,8 @@ final class Channel
 
     private function subLine(string $lang): string
     {
-        $tg = (string) (($this->store->load('settings') ?? [])['telegram_url'] ?? '');
+        $ch = $this->settings()['chats'][$lang] ?? '';
+        $tg = str_starts_with($ch, '@') ? 'https://t.me/' . substr($ch, 1) : (string) (($this->store->load('settings') ?? [])['telegram_url'] ?? '');
         return $tg !== '' ? '👉 <a href="' . htmlspecialchars($tg) . '">' . (self::L($lang)['cap_sub']) . '</a>' : '';
     }
 
@@ -439,19 +447,39 @@ final class Channel
     public function send(string $kind, string $ccy, ?string $lang = null): int
     {
         $s = $this->settings();
-        $lang ??= $s['lang'];
-        if ($s['chat'] === '') {
-            throw new RuntimeException('Не указан канал (например @kurstoday_uz).');
+        $lang ??= 'uz';
+        $chat = $s['chats'][$lang] ?? '';
+        if ($chat === '') {
+            throw new RuntimeException('Не указан канал для языка ' . strtoupper($lang) . '.');
         }
         if ($kind === 'text' || !self::gdReady()) {
-            $r = $this->sup->api('sendMessage', ['chat_id' => $s['chat'], 'text' => $this->text($ccy, $lang), 'parse_mode' => 'HTML', 'link_preview_options' => ['is_disabled' => true]]);
+            $r = $this->sup->api('sendMessage', ['chat_id' => $chat, 'text' => $this->text($ccy, $lang), 'parse_mode' => 'HTML', 'link_preview_options' => ['is_disabled' => true]]);
         } else {
             $png = $this->image($kind, $ccy, $lang);
-            $r = $this->sendPhoto($s['chat'], $png, $this->caption($kind, $ccy, $lang));
+            $r = $this->sendPhoto($chat, $png, $this->caption($kind, $ccy, $lang));
         }
         $id = (int) ($r['message_id'] ?? 0);
-        $this->sup->log('info', 'Канал: опубликован пост «' . (self::KINDS[$kind] ?? $kind) . '» ' . ($kind === 'cbu' ? '' : $ccy));
+        $this->sup->log('info', 'Канал ' . $chat . ': опубликован пост «' . (self::KINDS[$kind] ?? $kind) . '»' . ($kind === 'cbu' ? '' : ' ' . $ccy));
         return $id;
+    }
+
+    /** Posts to every language channel that is set. Returns [lang => message id]; throws only if nothing was posted. */
+    public function sendAll(string $kind, string $ccy): array
+    {
+        $out = [];
+        $errors = [];
+        foreach ($this->settings()['chats'] as $lang => $chat) {
+            if ($chat === '') continue;
+            try {
+                $out[$lang] = $this->send($kind, $ccy, $lang);
+            } catch (Throwable $e) {
+                $errors[] = strtoupper($lang) . ': ' . $e->getMessage();
+            }
+        }
+        if (!$out) {
+            throw new RuntimeException($errors ? implode('; ', $errors) : 'Не указан ни один канал.');
+        }
+        return $out;
     }
 
     private function sendPhoto(string $chat, string $png, string $caption): array
@@ -501,7 +529,7 @@ final class Channel
     public function runSchedule(?int $now = null): array
     {
         $s = $this->settings();
-        if (!$s['on'] || $s['chat'] === '' || !$s['schedule']) {
+        if (!$s['on'] || !array_filter($s['chats']) || !$s['schedule']) {
             return [];
         }
         $tz = new DateTimeZone('Asia/Tashkent');
@@ -515,7 +543,7 @@ final class Channel
             $late = $now - $at->getTimestamp();
             if ($late < 0 || $late > 40 * 60 || isset($s['sent'][$key])) continue;
             try {
-                $s['sent'][$key] = $this->send($item['kind'], $item['ccy'] ?? 'USD');
+                $s['sent'][$key] = $this->sendAll($item['kind'], $item['ccy'] ?? 'USD');
                 $done[] = $key;
             } catch (Throwable $e) {
                 $s['sent'][$key] = 0; // do not retry every run; the error is in the log

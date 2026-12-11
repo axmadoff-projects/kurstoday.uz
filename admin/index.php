@@ -206,15 +206,17 @@ if (in_array($action, ['channel_save', 'channel_send'], true)) {
     $cs = $chn->settings();
     try {
         if ($action === 'channel_save') {
-            $chat = trim((string) ($_POST['chat'] ?? ''));
-            if ($chat !== '' && !preg_match('~^(@[A-Za-z0-9_]{5,32}|-100\d{6,15})$~', $chat)) {
-                $chat = preg_replace('~^https?://t\.me/~', '@', $chat);
-                if (!preg_match('~^@[A-Za-z0-9_]{5,32}$~', $chat)) {
+            foreach (['uz', 'ru'] as $l) {
+                $chat = trim((string) ($_POST['chat_' . $l] ?? ''));
+                $chat = preg_replace('~^(https?://)?t\.me/~', '@', $chat);
+                if ($chat !== '' && $chat[0] !== '@' && !preg_match('~^-100\d{6,15}$~', $chat)) {
+                    $chat = '@' . $chat;
+                }
+                if ($chat !== '' && !preg_match('~^(@[A-Za-z0-9_]{5,32}|-100\d{6,15})$~', $chat)) {
                     throw new RuntimeException('Канал укажите как @имя_канала (или ссылку t.me/имя_канала).');
                 }
+                $cs['chats'][$l] = $chat;
             }
-            $cs['chat'] = $chat;
-            $cs['lang'] = ($_POST['lang'] ?? '') === 'uz' ? 'uz' : 'ru';
             $cs['on'] = isset($_POST['on']);
             $sched = [];
             foreach ((array) ($_POST['s_time'] ?? []) as $i => $tm) {
@@ -234,14 +236,20 @@ if (in_array($action, ['channel_save', 'channel_send'], true)) {
             $kind = array_key_exists($_POST['kind'] ?? '', Channel::KINDS) ? $_POST['kind'] : 'top';
             $ccy = in_array($_POST['ccy'] ?? '', Channel::CCYS, true) ? $_POST['ccy'] : 'USD';
             $lang = ($_POST['lang'] ?? '') === 'uz' ? 'uz' : 'ru';
-            $chn->send($kind, $ccy, $lang);
-            logAction($store, 'Telegram-канал: опубликован пост «' . Channel::KINDS[$kind] . '» ' . $ccy . ' ' . strtoupper($lang));
-            flash('Пост опубликован в канале ' . $cs['chat'] . '.');
+            if (($_POST['to'] ?? '') === 'all') {
+                $done = $chn->sendAll($kind, $ccy);
+                $where = implode(', ', array_map(fn($l) => $cs['chats'][$l], array_keys($done)));
+            } else {
+                $chn->send($kind, $ccy, $lang);
+                $where = $cs['chats'][$lang];
+            }
+            logAction($store, 'Telegram-канал: опубликован пост «' . Channel::KINDS[$kind] . '» ' . $ccy . ' → ' . $where);
+            flash('Пост опубликован: ' . $where . '.');
         }
     } catch (Throwable $e) {
         flash($e->getMessage() . Channel::channelHint($e->getMessage()), 'err');
     }
-    go('channel', '&lang=' . urlencode((string) ($_POST['lang'] ?? $cs['lang'])) . '&ccy=' . urlencode((string) ($_POST['ccy'] ?? 'USD')));
+    go('channel', '&lang=' . urlencode((string) ($_POST['lang'] ?? 'uz')) . '&ccy=' . urlencode((string) ($_POST['ccy'] ?? 'USD')));
 }
 if (in_array($action, ['support_save', 'support_connect', 'support_test', 'support_reset', 'support_clear'], true)) {
     $sup = new Support($store, $storage);
@@ -984,7 +992,8 @@ function pageBlocks(array $s, string $csrf): void
 function pageChannel(Channel $chn, Support $sup, string $csrf): void
 {
     $s = $chn->settings();
-    $lang = in_array($_GET['lang'] ?? '', ['ru', 'uz'], true) ? $_GET['lang'] : $s['lang'];
+    $lang = in_array($_GET['lang'] ?? '', ['ru', 'uz'], true) ? $_GET['lang'] : ($s['chats']['uz'] !== '' || $s['chats']['ru'] === '' ? 'uz' : 'ru');
+    $chats = array_filter($s['chats']);
     $ccy = in_array($_GET['ccy'] ?? '', Channel::CCYS, true) ? $_GET['ccy'] : 'USD';
     $bot = $sup->settings();
     $gd = Channel::gdReady();
@@ -997,7 +1006,8 @@ function pageChannel(Channel $chn, Support $sup, string $csrf): void
     <header class="head"><div><h1>Telegram-канал</h1><p class="muted">Посты с курсами публикуются в канал автоматически по расписанию (сразу после обновления курсов) или вручную кнопкой. Публикует тот же бот, что и чат поддержки.</p></div></header>
     <section class="kpis">
       <div class="kpi <?= $bot['token'] ? 'kpi--good' : 'kpi--bad' ?>"><span>Бот</span><b><?= $bot['bot'] ? '@' . h($bot['bot']) : '—' ?></b><em><?= $bot['token'] ? 'должен быть админом канала' : 'подключите в «Чат поддержки»' ?></em></div>
-      <div class="kpi <?= $s['chat'] ? 'kpi--good' : 'kpi--bad' ?>"><span>Канал</span><b><?= $s['chat'] ? h($s['chat']) : '—' ?></b><em><?= $s['chat'] ? 'язык постов: ' . ($s['lang'] === 'ru' ? 'русский' : 'узбекский') : 'не указан' ?></em></div>
+      <div class="kpi kpi--sm <?= $s['chats']['uz'] ? 'kpi--good' : 'kpi--bad' ?>"><span>Канал UZ</span><b><?= $s['chats']['uz'] ? h($s['chats']['uz']) : '—' ?></b><em><?= $s['chats']['uz'] ? 'посты на узбекском' : 'не указан' ?></em></div>
+      <div class="kpi kpi--sm <?= $s['chats']['ru'] ? 'kpi--good' : 'kpi--bad' ?>"><span>Канал RU</span><b><?= $s['chats']['ru'] ? h($s['chats']['ru']) : '—' ?></b><em><?= $s['chats']['ru'] ? 'посты на русском' : 'не указан' ?></em></div>
       <div class="kpi <?= $s['on'] && $s['schedule'] ? 'kpi--good' : '' ?>"><span>Автопостинг</span><b><?= $s['on'] && $s['schedule'] ? count($s['schedule']) . ' в день' : 'Выключен' ?></b><em><?= $s['on'] && $s['schedule'] ? h(implode(', ', array_column($s['schedule'], 'time'))) : 'включите ниже' ?></em></div>
       <div class="kpi <?= $gd ? 'kpi--good' : 'kpi--bad' ?>"><span>Картинки</span><b><?= $gd ? 'Работают' : 'Нет GD' ?></b><em><?= $gd ? 'PHP GD установлен' : 'установите php8.3-gd; пока только текст' ?></em></div>
     </section>
@@ -1013,7 +1023,11 @@ function pageChannel(Channel $chn, Support $sup, string $csrf): void
           <?php if ($k === 'text' || !$gd): ?><div class="post__txt"><?= strip_tags($chn->text($ccy, $lang), '<b><i><pre><a>') ?></div>
           <?php else: ?><a href="<?= h($q($k)) ?>" target="_blank"><img src="<?= h($q($k)) ?>" alt="" loading="lazy"></a>
             <details><summary>Подпись к картинке</summary><div class="post__txt"><?= strip_tags($chn->caption($k, $ccy, $lang), '<b><i><a>') ?></div></details><?php endif; ?>
-          <button class="btn btn--sm" name="action" value="channel_send" onclick="return confirm('Опубликовать этот пост в канал <?= h($s['chat'] ?: '(не указан)') ?> сейчас?')"<?= $s['chat'] && $bot['token'] ? '' : ' disabled' ?>>Опубликовать сейчас</button>
+          <?php $here = $s['chats'][$lang]; ?>
+          <div class="post__btns">
+            <button class="btn btn--sm" name="action" value="channel_send" onclick="return confirm('Опубликовать этот пост в <?= h($here ?: '(канал не указан)') ?> сейчас?')"<?= $here && $bot['token'] ? '' : ' disabled' ?>>В <?= strtoupper($lang) ?>-канал</button>
+            <?php if (count($chats) > 1): ?><button class="btn btn--line btn--sm" name="action" value="channel_send" onclick="this.form.insertAdjacentHTML('beforeend','<input type=hidden name=to value=all>');return confirm('Опубликовать в оба канала, каждому на своём языке?')"<?= $bot['token'] ? '' : ' disabled' ?>>В оба канала</button><?php endif; ?>
+          </div>
         </form>
       <?php endforeach; ?>
       </div>
@@ -1022,9 +1036,9 @@ function pageChannel(Channel $chn, Support $sup, string $csrf): void
     <form method="post" class="card form">
       <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
       <h2>Канал и расписание</h2>
-      <label>Канал<small>@имя канала. Добавьте бота @<?= h($bot['bot'] ?: '...') ?> в администраторы канала с правом «Публикация сообщений».</small>
-        <input class="in" name="chat" value="<?= h($s['chat']) ?>" placeholder="@kurstoday_uz"></label>
-      <label>Язык постов<select class="in" name="lang"><option value="ru"<?= $s['lang'] === 'ru' ? ' selected' : '' ?>>Русский</option><option value="uz"<?= $s['lang'] === 'uz' ? ' selected' : '' ?>>O‘zbekcha</option></select></label>
+      <p class="muted">У каждого языка свой канал: подписчик выбирает язык, подписываясь на нужный канал. Пустое поле: в этот язык не публикуем. Бот @<?= h($bot['bot'] ?: '...') ?> должен быть администратором каждого канала с правом «Публикация сообщений».</p>
+      <label>Канал на узбекском<input class="in" name="chat_uz" value="<?= h($s['chats']['uz']) ?>" placeholder="@kurstoday_uz"></label>
+      <label>Канал на русском<input class="in" name="chat_ru" value="<?= h($s['chats']['ru']) ?>" placeholder="@kurstoday_ru"></label>
       <div><b>Расписание</b> <small class="muted">время Ташкента; посты выходят сразу после обновления курсов в :00 и :30</small>
         <div class="sched" id="sched">
         <?php foreach (array_merge($sched, [['time' => '', 'kind' => 'top', 'ccy' => 'USD']]) as $it): ?>
@@ -1038,7 +1052,7 @@ function pageChannel(Channel $chn, Support $sup, string $csrf): void
         <button type="button" class="btn btn--line btn--sm" onclick="var r=document.querySelector('#sched .sched__row:last-child');var c=r.cloneNode(true);c.querySelector('select').value='';r.after(c)">+ Добавить время</button>
       </div>
       <label class="row-sw"><span class="sw"><input type="checkbox" name="on" value="1"<?= $s['on'] ? ' checked' : '' ?>><i></i></span> Публиковать по расписанию автоматически</label>
-      <div class="bar"><button class="btn" name="action" value="channel_save">Сохранить</button><span class="muted">«Утренний обзор» показывает все валюты, поле валюты для него не важно.</span></div>
+      <div class="bar"><button class="btn" name="action" value="channel_save">Сохранить</button><span class="muted">По расписанию пост уходит во все указанные каналы, каждому на своём языке. «Утренний обзор» показывает все валюты.</span></div>
     </form>
 
     <?php if ($posts): ?><section class="card"><div class="card__h"><h2>Публикации и ошибки</h2><a class="more-l" href="?p=logs&src=chat">все логи →</a></div><?= logList(array_slice($posts, 0, 15)) ?></section><?php endif; ?>
@@ -1344,7 +1358,8 @@ a.btn { text-decoration: none; display: inline-block; }
 .post__txt { white-space: pre-wrap; font-size: 12.5px; line-height: 1.5; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; max-height: 340px; overflow: auto; }
 .post__txt pre { font-size: 11px; margin: 4px 0; white-space: pre; }
 .post details summary { cursor: pointer; font-size: 12.5px; color: var(--blue); font-weight: 700; }
-.post .btn { margin-top: auto; }
+.kpi--sm b { font-size: 21px; overflow-wrap: anywhere; line-height: 1.5; }
+.post__btns { margin-top: auto; display: flex; gap: 8px; flex-wrap: wrap; } .post__btns .btn { flex: 1; }
 .sched { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
 .sched__row { display: grid; grid-template-columns: 140px minmax(0, 1fr) 100px; gap: 8px; }
 .btn--danger:hover { box-shadow: 0 8px 20px rgba(217,58,58,.3); }
