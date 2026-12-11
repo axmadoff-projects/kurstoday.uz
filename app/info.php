@@ -154,6 +154,7 @@ $otherName = $C[$other][$ru ? 'ru' : 'uz'][0];
     <?php foreach ($config['currencies'] as $c): ?><a href="<?= $home . strtolower($c) ?>/"><?= $c ?></a><?php endforeach; ?>
     <a href="<?= ($ru ? '/ru/' : '/') . $other ?>/"><?= $e($otherName) ?></a>
     <a href="<?= $home ?>arxiv/"><?= $ru ? 'Архив' : 'Arxiv' ?></a>
+    <a href="<?= $home ?>informer/"><?= $ru ? 'Информер для сайта' : 'Sayt uchun informer' ?></a>
   </nav>
   <p>© <?= date('Y') ?> kurstoday.uz</p>
 </div></footer>

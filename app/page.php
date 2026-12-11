@@ -484,6 +484,7 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
       <a href="<?= $view->lang === 'ru' ? '/ru/' : '/' ?>konverter/"><?= $view->lang === 'ru' ? 'Конвертер валют' : 'Valyuta konvertori' ?></a>
       <a href="<?= $view->lang === 'ru' ? '/ru/' : '/' ?>bank/"><?= $view->e($t['all_banks']) ?></a>
       <a href="<?= $view->lang === 'ru' ? '/ru/' : '/' ?>arxiv/"><?= $view->lang === 'ru' ? 'Архив курсов ЦБ' : 'MB kurslari arxivi' ?></a>
+      <a href="<?= $view->lang === 'ru' ? '/ru/' : '/' ?>informer/"><?= $view->lang === 'ru' ? 'Информер для сайта' : 'Sayt uchun informer' ?></a>
       <a href="<?= $view->url($view->lang === 'ru' ? 'uz' : 'ru', $view->pageCcy) ?>"><?= $view->lang === 'ru' ? 'O‘zbekcha' : 'Русский' ?></a>
     </nav>
     <div class="foot__col foot__rates">

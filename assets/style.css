@@ -1536,3 +1536,15 @@ a.bt__r span:first-child { color: var(--blue); font-weight: 700; }
 /* Below-the-fold blocks are laid out only when they come near the screen (faster first render, lower TBT). */
 #cbu, #spread, #faq, .foot { content-visibility: auto; contain-intrinsic-size: auto 700px; }
 .arc__more { margin-top: 28px; }
+
+/* Informer page (/informer/): settings + embed code on the left, live preview on the right. */
+.inf { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start; }
+.inf fieldset { border: 0; margin: 0 0 14px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.inf legend { font-size: 13px; font-weight: 700; color: var(--ink-2); margin-bottom: 8px; padding: 0; }
+.inf__chk { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1.5px solid var(--line); border-radius: 10px; padding: 7px 12px; font-weight: 600; font-size: 14px; cursor: pointer; }
+.inf__chk:has(input:checked) { border-color: var(--blue); color: var(--blue); }
+.inf__lbl { display: block; font-size: 13px; font-weight: 700; color: var(--ink-2); margin: 4px 0 8px; }
+.inf__code { width: 100%; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--ink); background: #fff; border: 1.5px solid var(--line); border-radius: 12px; padding: 12px; resize: vertical; }
+.inf__copy { margin: 10px 0 4px; border: 0; cursor: pointer; font: inherit; font-weight: 700; }
+.inf__prev { position: sticky; top: 90px; }
+@media (max-width: 760px) { .inf { grid-template-columns: 1fr; } .inf__prev { position: static; } }

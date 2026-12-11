@@ -213,6 +213,7 @@ header('Cache-Control: no-cache');
     <?php foreach ($config['currencies'] as $k): ?><a href="<?= $pre . strtolower($k) ?>/"><?= $k ?></a><?php endforeach; ?>
     <a href="<?= $pre ?>bank/"><?= $e($t['all_banks']) ?></a>
     <a href="<?= $pre ?>arxiv/"><?= $ru ? 'Архив' : 'Arxiv' ?></a>
+    <a href="<?= $pre ?>informer/"><?= $ru ? 'Информер для сайта' : 'Sayt uchun informer' ?></a>
     <a href="<?= $pre ?>about/"><?= $ru ? 'О проекте' : 'Loyiha haqida' ?></a>
   </nav>
   <p>© <?= date('Y') ?> kurstoday.uz</p>

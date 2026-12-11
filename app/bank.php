@@ -309,6 +309,7 @@ header('Cache-Control: no-cache');
     <?php foreach ($config['currencies'] as $c): ?><a href="<?= $pre . strtolower($c) ?>/"><?= $c ?></a><?php endforeach; ?>
     <a href="<?= $pre ?>konverter/"><?= $ru ? 'Конвертер' : 'Konvertor' ?></a>
     <a href="<?= $pre ?>arxiv/"><?= $ru ? 'Архив' : 'Arxiv' ?></a>
+    <a href="<?= $pre ?>informer/"><?= $ru ? 'Информер для сайта' : 'Sayt uchun informer' ?></a>
     <a href="<?= $pre ?>about/"><?= $ru ? 'О проекте' : 'Loyiha haqida' ?></a>
     <a href="<?= $pre ?>privacy/"><?= $ru ? 'Конфиденциальность' : 'Maxfiylik' ?></a>
   </nav>
