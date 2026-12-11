@@ -26,7 +26,7 @@ $site = rtrim($config['site_url'], '/');
 $e = fn(?string $s) => $view->e($s);
 $asset = fn(string $f) => '/assets/' . $f . '?v=' . filemtime(__DIR__ . '/../assets/' . $f);
 $pre = $ru ? '/ru/' : '/';
-$tg = (string) ($S['telegram_url'] ?? '');
+$tg = (string) ($S['tg'][$lang] ?? $S['telegram_url'] ?? '');
 $sum = $ru ? 'сум' : 'so‘m';
 $tz = new DateTimeZone('Asia/Tashkent');
 $dateShort = preg_replace('/,? \d{4}$/', '', $view->dateLong((new DateTimeImmutable('now', $tz))->format('Y-m-d')));
@@ -184,6 +184,7 @@ header('Cache-Control: no-cache');
       <button type="button" class="m-more" data-cut="cv-t"><?= $e(str_replace('{n}', (string) count($sellers), $t['show_all'])) ?></button>
       <p class="bk__note"><?= $ru ? 'Сумма в сумах при наличном обмене в отделении, по курсу банка на ' : 'Filialda naqd almashtirishda so‘mdagi summa, bank kursi bo‘yicha: ' ?><?= $e($view->time($checked)) ?>.</p>
     </section>
+    <?= kt_tg_band($tg, $lang, 'converter') ?>
 
     <nav class="bk__sec bk__all" aria-label="<?= $ru ? 'Популярные суммы' : 'Ommabop summalar' ?>">
       <h2><?= $ru ? 'Популярные суммы' : 'Ommabop summalar' ?></h2>

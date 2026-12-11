@@ -13,7 +13,7 @@ $store = new Store($config['storage']);
 $S = Site::settings($config, $store);
 $ru = ($PAGE_LANG ?? '') === 'ru';
 $page = $INFO_PAGE ?? 'about';
-$tg = (string) ($S['telegram_url'] ?? '');
+$tg = (string) ($S['tg'][$ru ? 'ru' : 'uz'] ?? $S['telegram_url'] ?? '');
 $rates = $store->load() ?? [];
 $nBanks = 0; $seen = [];
 foreach ($config['currencies'] as $c) foreach ($rates['banks'][$c] ?? [] as $slug => $_) $seen[$slug] = true;

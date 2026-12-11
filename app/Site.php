@@ -26,6 +26,12 @@ final class Site
     {
         $s = array_merge(self::defaults(), $config['settings'] ?? [], $store->load('settings') ?? []);
         $s['blocks'] = self::normaliseBlocks($s['blocks'] ?? []);
+        // Telegram link per site language: the channel of that language when it is set in the admin, else the general link.
+        $chats = ($store->load('channel') ?? [])['chats'] ?? [];
+        foreach (['uz', 'ru'] as $l) {
+            $c = (string) ($chats[$l] ?? '');
+            $s['tg'][$l] = preg_match('~^@[A-Za-z0-9_]{5,32}$~', $c) ? 'https://t.me/' . substr($c, 1) : (string) $s['telegram_url'];
+        }
         return $s;
     }
 

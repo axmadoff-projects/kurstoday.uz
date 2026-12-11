@@ -394,6 +394,10 @@ function evLabel(string $e, array $names): string
     [$k, $v] = array_pad(explode(':', $e, 2), 2, '');
     return match ($k) {
         'telegram_header' => 'Telegram в шапке',
+        'telegram_banks' => 'Telegram: блок под банками',
+        'telegram_bank' => 'Telegram: страницы банков',
+        'telegram_converter' => 'Telegram: конвертер',
+        'telegram_footer' => 'Telegram в подвале',
         'route'           => 'Маршрут в Яндекс Картах',
         'bank_open'       => 'Открыли банк: ' . ($names[$v] ?? $v),
         'feedback'        => 'Отзыв «понятно ли»: ' . ($v === 'yes' ? 'да' : 'нет'),
@@ -505,7 +509,7 @@ function pageDash(Stats $stats, array $names, array $raw, Support $sup): void
     $ccy = $pick($ev, 'currency');
     $banks = [];
     foreach (array_slice($pick($ev, 'bank_open'), 0, 8, true) as $slug => $v) { $banks[$names[$slug] ?? $slug] = $v; }
-    $actions = ['Маршрут в Яндекс Картах' => $ev['route'] ?? 0, 'Telegram в шапке' => $ev['telegram_header'] ?? 0, 'Скопировали ссылку' => $ev['share_link'] ?? 0,
+    $actions = ['Маршрут в Яндекс Картах' => $ev['route'] ?? 0, 'Telegram в шапке' => $ev['telegram_header'] ?? 0, 'Telegram: блок под банками' => $ev['telegram_banks'] ?? 0, 'Telegram в подвале' => $ev['telegram_footer'] ?? 0, 'Скопировали ссылку' => $ev['share_link'] ?? 0,
         'Показать все банки' => $ev['show_all_banks'] ?? 0, 'Карта «рядом со мной»' => $ev['map_locate'] ?? 0];
     arsort($actions);
     $actions = array_filter($actions);

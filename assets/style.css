@@ -1474,3 +1474,24 @@ a.bt__r span:first-child { color: var(--blue); font-weight: 700; }
 @keyframes ktcSheet { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ktc .ktc__btn { animation: none !important; } .ktc__panel, .ktc__nudge { animation: none; } }
 @media print { .ktc { display: none; } }
+
+/* Telegram channel invitation band (home list, bank and converter pages) */
+.tgb { display: flex; align-items: center; gap: 16px; margin: 22px 0 0; padding: 16px 18px; border: 1px solid var(--line); border-left: 3px solid #229ed9; border-radius: 14px; background: linear-gradient(90deg, #f1f8fd, #fff 60%); color: var(--ink); text-decoration: none; transition: border-color .2s, box-shadow .2s; }
+.tgb:hover { border-color: #b9dcf2; border-left-color: #229ed9; box-shadow: 0 6px 20px rgba(34,158,217,.12); }
+.tgb__ic { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, #37bbfe, #1d93d2); color: #fff; }
+.tgb__ic svg { width: 22px; height: 22px; margin-left: -2px; }
+.tgb__txt { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.tgb__txt b { font-size: 16px; font-weight: 800; letter-spacing: -.01em; }
+.tgb__txt span { font-size: 13.5px; color: var(--muted); line-height: 1.45; }
+.tgb__btn { flex: none; font-size: 14px; font-weight: 700; color: #fff; background: #229ed9; padding: 10px 18px; border-radius: 10px; transition: background .2s; }
+.tgb:hover .tgb__btn { background: #1a86ba; }
+.bk .tgb { margin-top: 30px; }
+@media (max-width: 600px) {
+  .tgb { gap: 12px; padding: 12px 14px; margin-top: 16px; }
+  .tgb__ic { width: 36px; height: 36px; } .tgb__ic svg { width: 19px; height: 19px; }
+  .tgb__txt b { font-size: 14.5px; } .tgb__txt span { display: none; }
+  .tgb__btn { padding: 8px 12px; font-size: 13px; }
+}
+.foot__tg { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13.5px; font-weight: 700; color: #8fd3ff; text-decoration: none; }
+.foot__tg svg { width: 18px; height: 18px; }
+.foot__tg:hover { color: #fff; }

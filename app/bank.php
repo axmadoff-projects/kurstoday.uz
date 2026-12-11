@@ -23,7 +23,7 @@ $site = rtrim($config['site_url'], '/');
 $e = fn(?string $s) => $view->e($s);
 $asset = fn(string $f) => '/assets/' . $f . '?v=' . filemtime(__DIR__ . '/../assets/' . $f);
 $pre = $ru ? '/ru/' : '/';
-$tg = (string) ($S['telegram_url'] ?? '');
+$tg = (string) ($S['tg'][$lang] ?? $S['telegram_url'] ?? '');
 $fmt = fn(?float $v) => $v === null ? '—' : $view->rate($v);
 $sum = $ru ? 'сум' : 'so‘m';
 $tz = new DateTimeZone('Asia/Tashkent');
@@ -290,6 +290,8 @@ header('Cache-Control: no-cache');
       </div>
     </section>
 <?php endif; ?>
+
+    <?= kt_tg_band($tg, $lang, 'bank') ?>
 
     <nav class="bk__sec bk__all" aria-label="<?= $ru ? 'Все банки' : 'Barcha banklar' ?>">
       <h2><?= $slug === null ? ($ru ? 'Банки по алфавиту' : 'Banklar alifbo bo‘yicha') : ($ru ? 'Курсы в других банках' : 'Boshqa banklarda kurslar') ?></h2>
