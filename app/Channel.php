@@ -181,20 +181,34 @@ final class Channel
             }
             return $out . "\n📊 <a href=\"" . $this->site($lang) . '">' . $h(sprintf($L['cap_all'], $v->bankCount())) . "</a>\n" . $sub;
         }
-        $b = $this->best($v, $ccy, 1);
+        $b = $this->best($v, $ccy, 50);
         $cb = $this->cbuOf($v, $ccy);
         $title = sprintf($kind === 'table' ? $L['title_table'] : $L['title_top'], $L['ccy'][$ccy]);
         $out = self::flag($ccy) . ' <b>' . $h($title) . "</b>\n📆 " . $dmy . ' · 🕑 ' . $time . "\n\n";
         if ($b['buy']) {
-            $out .= '🟢 ' . $h($L['cap_buy']) . ': <b>' . $h(self::short($b['buy'][0]['slug'], $b['buy'][0]['name'], $lang)) . ' — ' . self::rate($b['buy'][0]['sell']) . '</b>' . ($b['buyTie'] > 1 ? ' ' . $h(sprintf($L['same'], $b['buyTie'] - 1)) : '') . "\n";
+            $out .= $this->bestLine($b, 'buy', $lang);
         }
         if ($b['sell']) {
-            $out .= '🔵 ' . $h($L['cap_sell']) . ': <b>' . $h(self::short($b['sell'][0]['slug'], $b['sell'][0]['name'], $lang)) . ' — ' . self::rate($b['sell'][0]['buy']) . '</b>' . ($b['sellTie'] > 1 ? ' ' . $h(sprintf($L['same'], $b['sellTie'] - 1)) : '') . "\n";
+            $out .= $this->bestLine($b, 'sell', $lang);
         }
         if ($cb) {
-            $out .= '🏛 ' . $h($L['cbu']) . ': ' . self::rate($cb['rate']) . ' ' . self::arrow($cb['diff']) . "\n";
+            $out .= "\n🏛 " . $h($L['cbu']) . ': ' . self::rate($cb['rate']) . ' ' . self::arrow($cb['diff']) . "\n";
         }
         return $out . "\n📊 <a href=\"" . $this->site($lang, strtolower($ccy) . '/') . '">' . $h(sprintf($L['cap_all'], $b['count'])) . "</a>\n" . $sub . "\n<i>" . $h($L['cap_note']) . '</i>';
+    }
+
+    /** "🟢 Buy cheapest: 12 130" and, on the next line, every bank with that rate (a tie lists them all, up to 6 names). */
+    private function bestLine(array $b, string $side, string $lang): string
+    {
+        $L = self::L($lang);
+        $key = $side === 'buy' ? 'sell' : 'buy';
+        $rate = $b[$side][0][$key];
+        $tied = array_values(array_filter($b[$side], fn($r) => $r[$key] == $rate));
+        $names = array_map(fn($r) => htmlspecialchars(self::short($r['slug'], $r['name'], $lang), ENT_NOQUOTES), array_slice($tied, 0, 6));
+        $more = count($tied) - count($names);
+        $list = '<b>' . implode('</b>, <b>', $names) . '</b>' . ($more > 0 ? ($lang === 'ru' ? ' и ещё ' . $more : ' va yana ' . $more . ' ta bank') : '');
+        return ($side === 'buy' ? '🟢 ' : '🔵 ') . htmlspecialchars($L[$side === 'buy' ? 'cap_buy' : 'cap_sell'], ENT_NOQUOTES) . ': <b>' . self::rate((float) $rate) . "</b>\n"
+            . '🏦 ' . $list . "\n" . ($side === 'buy' ? "\n" : '');
     }
 
     /** Text-only post: a monospace table that reads well on a phone. */
@@ -749,10 +763,10 @@ final class Channel
         if (count($changed) > 12) {
             $out .= ($ru ? '…и ещё ' . (count($changed) - 12) : '…yana ' . (count($changed) - 12) . ' ta bank') . "\n";
         }
-        $b = $this->best($v, 'USD', 1);
+        $b = $this->best($v, 'USD', 50);
         $out .= "\n";
-        if ($b['buy']) $out .= '🟢 ' . $h($L['cap_buy']) . ': <b>' . $h(self::short($b['buy'][0]['slug'], $b['buy'][0]['name'], $lang)) . ' — ' . self::rate($b['buy'][0]['sell']) . "</b>\n";
-        if ($b['sell']) $out .= '🔵 ' . $h($L['cap_sell']) . ': <b>' . $h(self::short($b['sell'][0]['slug'], $b['sell'][0]['name'], $lang)) . ' — ' . self::rate($b['sell'][0]['buy']) . "</b>\n";
+        if ($b['buy']) $out .= $this->bestLine($b, 'buy', $lang);
+        if ($b['sell']) $out .= $this->bestLine($b, 'sell', $lang);
         return $out . "\n📊 <a href=\"" . $this->site($lang, 'usd/') . '">' . $h(sprintf($L['cap_all'], $b['count'])) . "</a>\n" . $this->subLine($lang);
     }
 

@@ -65,10 +65,9 @@
   var panel = $('.ktc__panel'), btn = $('.ktc__btn'), list = $('.ktc__list'), form = $('.ktc__form'), ta = form.x, note = $('.ktc__note'), badge = $('.ktc__badge'), nudge = $('.ktc__nudge');
   var msgs = [], n = 0, timer = null, isOpen = false, busy = false, loaded = false, title0 = document.title, blink = null;
 
-  // An answer came while the chat was closed: open it, ring the bell, and mark the browser tab until the visitor looks.
+  // An answer came while the chat was closed: green beacon and bell on the button, and the browser tab blinks until the visitor looks.
   function notify() {
     root.classList.add('has-reply');
-    if (!document.hidden) { open(true); return; }
     var on = false;
     clearInterval(blink);
     blink = setInterval(function () { on = !on; document.title = on ? '🔔 ' + T.reply : title0; }, 1200);
@@ -153,11 +152,10 @@
 
   // Existing conversation: load it quietly so unread replies show on the button.
   if (st.id) poll();
-  // A gentle hint once per visit, after the visitor has looked around a little.
-  if (!sessionStorage.getItem('kt_nudge')) setTimeout(function () { if (!isOpen) { nudge.hidden = false; root.classList.add('nudged'); } }, 9000);
+  // no unprompted hint bubble: the button stays quiet until the operator answers
   document.addEventListener('visibilitychange', function () {
     if (document.hidden || !st.id) return;
-    if (blink) { open(true); }
+    if (blink) { clearInterval(blink); blink = null; document.title = title0; } // back on the tab: the beacon on the button stays
     poll();
   });
 })();
