@@ -46,7 +46,7 @@ final class BankSites
         'asia-alliance-bank'   => ['name' => 'Asia Alliance Bank', 'url' => 'https://aab.uz/uz/', 'parse' => 'text', 'order' => 'bs'],
         'trastbank'            => ['name' => 'Trastbank', 'url' => 'https://trustbank.uz/uz/services/exchange-rates/', 'parse' => 'text', 'order' => 'bs'],
         'davr-bank'            => ['name' => 'Davr bank', 'url' => 'https://abbdavr-bank.uz/uz/exchange-rate', 'parse' => 'text', 'order' => 'csb'],
-        'saderat-bank'         => ['name' => 'Saderat Bank', 'url' => 'https://saderatbank.uz/', 'parse' => 'text', 'order' => 'bs'],
+        'saderat-bank'         => ['name' => 'Saderat Bank', 'url' => 'https://saderatbank.uz/', 'parse' => 'text', 'order' => 'bs', 'only' => ['USD']],
         // octobank.uz (ravnaq-bank) is behind a bot check: bank.uz only.
     ];
 
@@ -86,7 +86,8 @@ final class BankSites
             };
         }
         $out = [];
-        foreach ($currencies as $ccy) {
+        // 'only': currencies whose place on the page is known; other numbers there are not quotes (e.g. a converter).
+        foreach (isset($site['only']) ? array_intersect($currencies, $site['only']) : $currencies as $ccy) {
             if (isset($raw[$ccy]) && ($q = self::check($raw[$ccy][0], $raw[$ccy][1], $cbu[$ccy] ?? null))) {
                 $out[$ccy] = $q;
             }
