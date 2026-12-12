@@ -746,20 +746,23 @@ final class Channel
      * Works in the daytime only (from alertStart() to 21:00); overnight and morning changes are covered by the morning post.
      */
     /**
-     * When change alerts start each day: at the first scheduled dollar post (it publishes the morning rates
+     * When change alerts start each day: at the morning series post (else the first scheduled dollar post) (it publishes the morning rates
      * and resets the base), or at 10:00 when no such post is scheduled. Never before 08:00.
      */
     public static function alertStart(array $s): string
     {
-        $times = [];
+        $series = $times = [];
         if (!empty($s['on'])) {
             foreach ($s['schedule'] ?? [] as $item) {
-                if (($item['ccy'] ?? 'USD') === 'USD' || in_array($item['kind'] ?? '', ['series', 'cbu'], true)) {
+                if (($item['kind'] ?? '') === 'series') {
+                    $series[] = (string) $item['time'];
+                } elseif (($item['ccy'] ?? 'USD') === 'USD' || ($item['kind'] ?? '') === 'cbu') {
                     $times[] = (string) $item['time'];
                 }
             }
         }
-        return max('08:00', $times ? min($times) : '10:00');
+        // the morning series comes first if there is one (user's rule), else the first dollar post
+        return max('08:00', $series ? min($series) : ($times ? min($times) : '10:00'));
     }
 
     public function runAlerts(?int $now = null): ?int
