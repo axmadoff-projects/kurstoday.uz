@@ -224,7 +224,7 @@
       var diff = k != null && st.best != null ? Math.abs(tot(k) - tot(st.best)) : 0;
       var dec = S.unit === 'uzs' ? 2 : 0;
       // In sums mode buying gets you less currency at a worse bank, selling needs more of it.
-      var sign = S.unit === 'uzs' ? (S.mode === 'buy' ? '−' : '+') : (S.mode === 'buy' ? '+' : '−');
+      var word = S.unit === 'uzs' ? (S.mode === 'buy' ? T.alt_less : T.alt_more) : (S.mode === 'buy' ? T.alt_dearer : T.alt_less);
       var cell = function (v, col) {
         return '<span class="num' + (col === keyCol ? ' is-key' + (isTop ? ' is-top' : '') : ' not-key') + '">' + (v == null ? '<span class="muted">' + esc(T.no_quote) + '</span>' : rate(v)) + '</span>';
       };
@@ -236,7 +236,7 @@
           (SRC_TIME ? '<small class="src' + (b.site ? ' src--site' : '') + '"><i aria-hidden="true"></i>' + esc(tr(b.site ? T.upd_at : T.chk_at, { t: SRC_TIME })) + '</small>' : '') + '</span></span>' +
         cell(b.buy, 'buy') + cell(b.sell, 'sell') +
         '<span class="num hide-s">' + (b.spread == null ? '—' : rate(b.spread)) + '</span>' +
-        '<span class="row__total">' + (total == null ? '—' : '<b>' + fmt(total, dec) + '</b>' + (diff > 0.004 ? '<small>' + sign + fmt(diff, dec) + '</small>' : '')) + '</span>' +
+        '<span class="row__total">' + (total == null ? '—' : '<b>' + fmt(total, dec) + '</b>' + (diff > 0.004 ? '<small>' + esc(tr(word, { x: totFmt(diff) })) + '</small>' : '')) + '</span>' +
         '</div>';
     }).join('');
     // FLIP: remember where each bank row was, swap the markup, then slide rows from old to new place.
