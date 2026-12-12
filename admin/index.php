@@ -544,6 +544,8 @@ function pageDash(Stats $stats, array $names, array $raw, Support $sup): void
       <a href="?p=system" class="hl <?= $sites && $sitesOk < count($sites) * .6 ? 'hl--warn' : 'hl--ok' ?>"><i></i><span>Сайты банков</span><b><?= $sitesOk ?>/<?= count($sites) ?></b></a>
       <?php if ($usd): ?><a href="/ru/usd/" target="_blank" class="hl"><i></i><span>USD по ЦБ</span><b><?= n((float) $usd, 2) ?></b></a><?php endif; ?>
       <a href="?p=support" class="hl <?= $waiting ? 'hl--bad' : ($sup->enabled() ? 'hl--ok' : '') ?>"><i></i><span>Чат</span><b><?= $sup->enabled() ? ($waiting ? $waiting . ' ждут ответа' : 'без очереди') : 'не подключён' ?></b></a>
+      <?php $ch = (new Store($GLOBALS['storage']))->load('channel') ?? []; $chOn = !empty($ch['on']) && !empty($ch['schedule']); ?>
+      <a href="?p=channel" class="hl <?= $chOn ? 'hl--ok' : '' ?>"><i></i><span>Канал</span><b><?= $chOn ? count($ch['schedule']) . ' постов в день' : 'выключен' ?></b></a>
     </section>
 
     <section class="kpis kpis--5">
@@ -1013,42 +1015,18 @@ function pageChannel(Channel $chn, Support $sup, string $csrf): void
     ?>
     <header class="head"><div><h1>Telegram-канал</h1><p class="muted">Посты с курсами публикуются в канал автоматически по расписанию (сразу после обновления курсов) или вручную кнопкой. Публикует тот же бот, что и чат поддержки.</p></div></header>
     <section class="kpis">
-      <div class="kpi <?= $bot['token'] ? 'kpi--good' : 'kpi--bad' ?>"><span>Бот</span><b><?= $bot['bot'] ? '@' . h($bot['bot']) : '—' ?></b><em><?= $bot['token'] ? 'должен быть админом канала' : 'подключите в «Чат поддержки»' ?></em></div>
+      <div class="kpi kpi--sm <?= $bot['token'] ? 'kpi--good' : 'kpi--bad' ?>"><span>Бот</span><b><?= $bot['bot'] ? '@' . h($bot['bot']) : '—' ?></b><em><?= $bot['token'] ? 'должен быть админом канала' : 'подключите в «Чат поддержки»' ?></em></div>
       <div class="kpi kpi--sm <?= $s['chats']['uz'] ? 'kpi--good' : 'kpi--bad' ?>"><span>Канал UZ</span><b><?= $s['chats']['uz'] ? h($s['chats']['uz']) : '—' ?></b><em><?= $s['chats']['uz'] ? 'посты на узбекском' : 'не указан' ?></em></div>
       <div class="kpi kpi--sm <?= $s['chats']['ru'] ? 'kpi--good' : 'kpi--bad' ?>"><span>Канал RU</span><b><?= $s['chats']['ru'] ? h($s['chats']['ru']) : '—' ?></b><em><?= $s['chats']['ru'] ? 'посты на русском' : 'не указан' ?></em></div>
-      <div class="kpi <?= $s['on'] && $s['schedule'] ? 'kpi--good' : '' ?>"><span>Автопостинг</span><b><?= $s['on'] && $s['schedule'] ? count($s['schedule']) . ' в день' : 'Выключен' ?></b><em><?= $s['on'] && $s['schedule'] ? h(implode(', ', array_column($s['schedule'], 'time'))) : 'включите ниже' ?></em></div>
-      <div class="kpi <?= $gd ? 'kpi--good' : 'kpi--bad' ?>"><span>Картинки</span><b><?= $gd ? 'Работают' : 'Нет GD' ?></b><em><?= $gd ? 'PHP GD установлен' : 'установите php8.3-gd; пока только текст' ?></em></div>
+      <div class="kpi kpi--sm <?= $s['on'] && $s['schedule'] ? 'kpi--good' : '' ?>"><span>Автопостинг</span><b><?= $s['on'] && $s['schedule'] ? count($s['schedule']) . ' в день' : 'Выключен' ?></b><em><?= $s['on'] && $s['schedule'] ? h(implode(', ', array_column($s['schedule'], 'time'))) : 'включите ниже' ?></em></div>
+      <div class="kpi kpi--sm <?= $gd ? 'kpi--good' : 'kpi--bad' ?>"><span>Картинки</span><b><?= $gd ? 'Работают' : 'Нет GD' ?></b><em><?= $gd ? 'PHP GD установлен' : 'установите php8.3-gd; пока только текст' ?></em></div>
     </section>
 
-    <section class="card">
-      <div class="card__h"><h2>Варианты постов</h2>
-        <nav class="seg"><?php foreach (Channel::CCYS as $c): ?><a href="?p=channel&ccy=<?= $c ?>&lang=<?= $lang ?>"<?= $c === $ccy ? ' aria-current="page"' : '' ?>><?= $c ?></a><?php endforeach; ?><?php foreach (['ru' => 'RU', 'uz' => 'UZ'] as $l => $lb): ?><a href="?p=channel&ccy=<?= $ccy ?>&lang=<?= $l ?>"<?= $l === $lang ? ' aria-current="page"' : '' ?>><?= $lb ?></a><?php endforeach; ?></nav></div>
-      <div class="posts">
-      <?php foreach (Channel::KINDS as $k => $name): ?>
-        <form method="post" class="post">
-          <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="kind" value="<?= $k ?>"><input type="hidden" name="ccy" value="<?= $ccy ?>"><input type="hidden" name="lang" value="<?= $lang ?>">
-          <b><?= h($name) ?></b>
-          <?php if ($k === 'series'): ?><div class="post__txt">Публикует подряд, с паузой 2 секунды:
-<?php foreach (Channel::SERIES as $i => $c): ?><?= $i + 1 ?>. Таблица всех банков: <?= $c ?>
-<?php endforeach; ?><?= count(Channel::SERIES) + 1 ?>. Карточка топ-5: USD
-
-Валюта, по которой сегодня нет курсов банков, пропускается. Превью таблиц: выберите валюту вверху.</div>
-          <?php elseif ($k === 'text' || !$gd): ?><div class="post__txt"><?= strip_tags($chn->text($ccy, $lang), '<b><i><pre><a>') ?></div>
-          <?php else: ?><a href="<?= h($q($k)) ?>" target="_blank"><img src="<?= h($q($k)) ?>" alt="" loading="lazy"></a>
-            <details><summary>Подпись к картинке</summary><div class="post__txt"><?= strip_tags($chn->caption($k, $ccy, $lang), '<b><i><a>') ?></div></details><?php endif; ?>
-          <?php $here = $s['chats'][$lang]; ?>
-          <div class="post__btns">
-            <button class="btn btn--sm" name="action" value="channel_send" onclick="return confirm('Опубликовать этот пост в <?= h($here ?: '(канал не указан)') ?> сейчас?')"<?= $here && $bot['token'] ? '' : ' disabled' ?>>В <?= strtoupper($lang) ?>-канал</button>
-            <?php if (count($chats) > 1): ?><button class="btn btn--line btn--sm" name="action" value="channel_send" onclick="this.form.insertAdjacentHTML('beforeend','<input type=hidden name=to value=all>');return confirm('Опубликовать в оба канала, каждому на своём языке?')"<?= $bot['token'] ? '' : ' disabled' ?>>В оба канала</button><?php endif; ?>
-          </div>
-        </form>
-      <?php endforeach; ?>
-      </div>
-    </section>
-
-    <form method="post" class="card form">
+    <form method="post">
       <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
-      <h2>Канал и расписание</h2>
+      <div class="grid grid--2 grid--eq">
+      <section class="card form">
+      <h2>Каналы и расписание</h2>
       <p class="muted">У каждого языка свой канал: подписчик выбирает язык, подписываясь на нужный канал. Пустое поле: в этот язык не публикуем. Бот @<?= h($bot['bot'] ?: '...') ?> должен быть администратором каждого канала с правом «Публикация сообщений».</p>
       <label>Канал на узбекском<input class="in" name="chat_uz" value="<?= h($s['chats']['uz']) ?>" placeholder="@kurstoday_uz"></label>
       <label>Канал на русском<input class="in" name="chat_ru" value="<?= h($s['chats']['ru']) ?>" placeholder="@kurstoday_ru"></label>
@@ -1065,22 +1043,53 @@ function pageChannel(Channel $chn, Support $sup, string $csrf): void
         <button type="button" class="btn btn--line btn--sm" onclick="var r=document.querySelector('#sched .sched__row:last-child');var c=r.cloneNode(true);c.querySelector('select').value='';r.after(c)">+ Добавить время</button>
       </div>
       <label class="row-sw"><span class="sw"><input type="checkbox" name="on" value="1"<?= $s['on'] ? ' checked' : '' ?>><i></i></span> Публиковать по расписанию автоматически</label>
+      </section>
+      <div class="stack">
+      <section class="card form">
       <?php $ap = $chn->alertPreview(array_key_first(array_filter($s['chats'])) ?: 'ru'); ?>
-      <div><b>Уведомления об изменении курса доллара</b>
-        <p class="muted">Проверка после каждого обновления курсов (каждые 30 минут, с <?= Channel::alertStart($s) ?> до 21:00: только после утренней серии постов (без серии: после первого поста про доллар, без него: с 10:00)). Если с последнего поста про доллар курс покупки или продажи поменялся хотя бы в N банках, в каналы уходит текстовый пост: какие банки, было → стало, лучшие курсы и ссылка на все банки. Сейчас изменился в <?= (int) $ap['count'] ?> банк(ах).</p>
+      <h2>Уведомления об изменении курса</h2>
+        <p class="muted">С <?= Channel::alertStart($s) ?> (после утренней серии) до 21:00: если курс доллара с последнего поста поменялся хотя бы в N банках, уходит текстовый пост «было → стало». Сейчас изменился в <?= (int) $ap['count'] ?> банк(ах).</p>
         <label class="row-sw"><span class="sw"><input type="checkbox" name="alert_on" value="1"<?= !empty($s['alert_on']) ? ' checked' : '' ?>><i></i></span> Публиковать автоматически</label>
         <label>Минимум банков с изменением<input class="in" type="number" name="alert_min" min="2" max="30" value="<?= (int) $s['alert_min'] ?>" style="max-width:120px"></label>
-        <details><summary>Как выглядит пост<?= $ap['sample'] ? ' (пример)' : '' ?></summary><div class="post__txt"><?= strip_tags($ap['text'], '<b><i><a>') ?></div></details>
-      </div>
+        <details class="more"><summary>Как выглядит пост<?= $ap['sample'] ? ' (пример)' : '' ?></summary><div class="post__txt"><?= strip_tags($ap['text'], '<b><i><a>') ?></div></details>
+      </section>
+      <section class="card form">
       <?php $nx = $chn->nextText(array_key_first(array_filter($s['chats'])) ?: 'ru'); ?>
-      <div><b>Курс ЦБ на завтра</b>
-        <p class="muted">ЦБ объявляет курс на завтра во второй половине дня. Сайт проверяет это каждые 5 минут с 09:00 и, как только курс появился, публикует пост во все каналы (один раз в день, до 22:00). Если ЦБ потом изменит курс, выйдет пост «Обновление курса ЦБ на завтра» (не больше 3 в день). <?= $s['next_sent'] ? 'Последний пост: курс на ' . h($s['next_sent']) . '.' : '' ?></p>
+      <h2>Курс ЦБ на завтра</h2>
+        <p class="muted">Проверка каждые 5 минут с 09:00; пост выходит сразу после объявления ЦБ, один раз в день. Если ЦБ изменит курс: пост «Обновление курса ЦБ на завтра» (до 3 в день). <?= $s['next_sent'] ? 'Последний пост: курс на ' . h($s['next_sent']) . '.' : '' ?></p>
         <label class="row-sw"><span class="sw"><input type="checkbox" name="next_on" value="1"<?= !empty($s['next_on']) ? ' checked' : '' ?>><i></i></span> Публиковать автоматически</label>
-        <?php if ($nx !== ''): ?><details><summary>Как выглядит пост (курс на завтра уже объявлен)</summary><div class="post__txt"><?= strip_tags($nx, '<b><i><a>') ?></div></details>
+        <?php if ($nx !== ''): ?><details class="more"><summary>Как выглядит пост (курс на завтра уже объявлен)</summary><div class="post__txt"><?= strip_tags($nx, '<b><i><a>') ?></div></details>
         <?php else: ?><p class="muted">Курс на завтра пока не объявлен, превью появится после объявления.</p><?php endif; ?>
+      </section>
       </div>
-      <div class="bar"><button class="btn" name="action" value="channel_save">Сохранить</button><span class="muted">По расписанию пост уходит во все указанные каналы, каждому на своём языке. «Утренний обзор» показывает все валюты.</span></div>
+      </div>
+      <div class="card savebar"><button class="btn" name="action" value="channel_save">Сохранить</button><span class="muted">Посты уходят во все указанные каналы, каждому на своём языке.</span></div>
     </form>
+    <details class="card fold"<?= isset($_GET['ccy']) || isset($_GET['lang']) ? ' open' : '' ?>>
+      <summary class="card__h"><h2>Превью постов и ручная публикация</h2><span class="muted">5 вариантов</span></summary>
+      <div class="fold__bar"><nav class="seg"><?php foreach (Channel::CCYS as $c): ?><a href="?p=channel&ccy=<?= $c ?>&lang=<?= $lang ?>"<?= $c === $ccy ? ' aria-current="page"' : '' ?>><?= $c ?></a><?php endforeach; ?><?php foreach (['ru' => 'RU', 'uz' => 'UZ'] as $l => $lb): ?><a href="?p=channel&ccy=<?= $ccy ?>&lang=<?= $l ?>"<?= $l === $lang ? ' aria-current="page"' : '' ?>><?= $lb ?></a><?php endforeach; ?></nav></div>
+      <div class="posts">
+      <?php foreach (Channel::KINDS as $k => $name): ?>
+        <form method="post" class="post">
+          <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="kind" value="<?= $k ?>"><input type="hidden" name="ccy" value="<?= $ccy ?>"><input type="hidden" name="lang" value="<?= $lang ?>">
+          <b><?= h($name) ?></b>
+          <?php if ($k === 'series'): ?><div class="post__txt">Публикует подряд, с паузой 2 секунды:
+<?php foreach (Channel::SERIES as $i => $c): ?><?= ($i + 1) . '. Таблица всех банков: ' . $c . "\n" ?><?php endforeach; ?><?= count(Channel::SERIES) + 1 ?>. Карточка топ-5: USD
+
+Валюта, по которой сегодня нет курсов банков, пропускается. Превью таблиц: выберите валюту вверху.</div>
+          <?php elseif ($k === 'text' || !$gd): ?><div class="post__txt"><?= strip_tags($chn->text($ccy, $lang), '<b><i><pre><a>') ?></div>
+          <?php else: ?><a href="<?= h($q($k)) ?>" target="_blank"><img src="<?= h($q($k)) ?>" alt="" loading="lazy"></a>
+            <details><summary>Подпись к картинке</summary><div class="post__txt"><?= strip_tags($chn->caption($k, $ccy, $lang), '<b><i><a>') ?></div></details><?php endif; ?>
+          <?php $here = $s['chats'][$lang]; ?>
+          <div class="post__btns">
+            <button class="btn btn--sm" name="action" value="channel_send" onclick="return confirm('Опубликовать этот пост в <?= h($here ?: '(канал не указан)') ?> сейчас?')"<?= $here && $bot['token'] ? '' : ' disabled' ?>>В <?= strtoupper($lang) ?>-канал</button>
+            <?php if (count($chats) > 1): ?><button class="btn btn--line btn--sm" name="action" value="channel_send" onclick="this.form.insertAdjacentHTML('beforeend','<input type=hidden name=to value=all>');return confirm('Опубликовать в оба канала, каждому на своём языке?')"<?= $bot['token'] ? '' : ' disabled' ?>>В оба канала</button><?php endif; ?>
+          </div>
+        </form>
+      <?php endforeach; ?>
+      </div>
+    </details>
+
 
     <?php if ($posts): ?><section class="card"><div class="card__h"><h2>Публикации и ошибки</h2><a class="more-l" href="?p=logs&src=chat">все логи →</a></div><?= logList(array_slice($posts, 0, 15)) ?></section><?php endif; ?>
 <?php }
@@ -1101,6 +1110,7 @@ function pageSupport(Support $sup, string $csrf): void
       <div class="kpi <?= $s['chat_id'] ? 'kpi--good' : '' ?>"><span>Группа</span><b><?= $s['chat_id'] ? h($s['chat_title'] ?: 'подключена') : '—' ?></b><em><?= $s['chat_id'] ? ($s['forum'] ? 'темы включены: обращение = тема' : 'темы выключены: отвечайте reply') : 'не подключена' ?></em></div>
       <div class="kpi <?= $sup->enabled() ? 'kpi--good' : 'kpi--bad' ?>"><span>Чат на сайте</span><b><?= $sup->enabled() ? 'Показан' : 'Скрыт' ?></b><em><?= $s['on'] ? ($s['chat_id'] ? 'включён' : 'включится после подключения группы') : 'выключен в настройках' ?></em></div>
     </section>
+    <div class="grid grid--2 grid--eq">
     <?php if ($s['token']): $diag = isset($_GET['check']) ? $sup->diagnose($GLOBALS['config']['site_url']) : null; ?>
     <section class="card">
       <div class="card__h"><h2>Проверка подключения</h2><a class="btn btn--sm" href="?p=support&check=1">Проверить сейчас</a></div>
@@ -1111,6 +1121,7 @@ function pageSupport(Support $sup, string $csrf): void
     <?php endif; ?>
     <form method="post" class="card form" autocomplete="off">
       <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
+      <h2>Бот и показ на сайте</h2>
       <label>Токен бота<small>Создайте бота в Telegram у @BotFather (/newbot) и вставьте токен. <?= $s['token'] ? 'Сейчас сохранён токен бота @' . h($s['bot']) . '; оставьте поле пустым, чтобы не менять.' : '' ?></small>
         <input class="in" type="password" name="token" placeholder="<?= $s['token'] ? '•••••••• (сохранён)' : '123456789:AA...' ?>" autocomplete="new-password"></label>
       <label class="row-sw"><span class="sw"><input type="checkbox" name="on" value="1"<?= $s['on'] ? ' checked' : '' ?>><i></i></span> Показывать чат на сайте</label>
@@ -1130,6 +1141,7 @@ function pageSupport(Support $sup, string $csrf): void
       </ol>
     </section>
     <?php endif; ?>
+    </div>
     <section class="card card--flush"><div class="card__h"><h2>Последние обращения</h2></div>
       <?php if ($convs): ?><div class="tbl-wrap"><table class="tbl tbl--sm"><thead><tr><th>#</th><th>Имя / контакт</th><th>Последнее сообщение</th><th>Сообщений</th><th>Статус</th></tr></thead><tbody>
       <?php foreach ($convs as $c): $last = end($c['msgs']) ?: ['t' => $c['created'], 'x' => '']; ?>
@@ -1144,15 +1156,17 @@ function pageSupport(Support $sup, string $csrf): void
     <section class="card"><div class="card__h"><h2>События чата</h2><a class="more-l" href="?p=logs&src=chat">все логи →</a></div><?= logList($log) ?></section>
     <?php endif; ?>
     <?php if ($s['token'] || $convs): ?>
-    <form method="post" class="card form danger">
+    <details class="card fold danger">
+      <summary class="card__h"><h2>Сброс</h2><span class="muted">удалить историю или подключение</span></summary>
+    <form method="post" class="form">
       <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
-      <h2>Сброс</h2>
       <p class="muted">Если что-то пошло не так, начните заново. История обращений и подключение сбрасываются отдельно.</p>
       <div class="bar">
         <?php if ($convs): ?><button class="btn btn--danger" name="action" value="support_clear" onclick="return confirm('Удалить все обращения (<?= count($convs) ?>+) с сайта? Темы в Telegram останутся.')">Удалить историю обращений</button><?php endif; ?>
         <?php if ($s['token']): ?><button class="btn btn--line" name="action" value="support_reset" onclick="return confirm('Сбросить токен бота и группу? Чат пропадёт с сайта, пока вы не подключите его заново.')">Сбросить подключение</button><?php endif; ?>
       </div>
     </form>
+    </details>
     <?php endif; ?>
 <?php }
 
@@ -1202,15 +1216,22 @@ function pageLogs(Support $sup, Store $store, string $storage): void
 function pageSettings(array $s, string $csrf): void
 { ?>
     <header class="head"><div><h1>Настройки</h1><p class="muted">Ссылки и объявления на сайте.</p></div></header>
-    <form method="post" class="card form">
+    <form method="post">
       <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
-      <label>Telegram-канал<small>Кнопка «Следите за курсами в Telegram» в шапке. Пусто: кнопка видна, но никуда не ведёт.</small>
-        <input class="in" type="url" name="telegram_url" value="<?= h($s['telegram_url']) ?>" placeholder="https://t.me/kurstoday"></label>
-      <h2 class="sub">Объявление над сайтом</h2>
-      <label class="row-sw"><span class="sw"><input type="checkbox" name="notice_on" value="1"<?= $s['notice_on'] ? ' checked' : '' ?>><i></i></span> Показывать полосу с объявлением под шапкой</label>
-      <label>Текст на узбекском<input class="in" name="notice_uz" maxlength="220" value="<?= h($s['notice_uz']) ?>"></label>
-      <label>Текст на русском<input class="in" name="notice_ru" maxlength="220" value="<?= h($s['notice_ru']) ?>"></label>
-      <div class="bar"><button class="btn" name="action" value="save_settings">Сохранить</button><span class="muted">Изменения появляются на сайте сразу.</span></div>
+      <div class="grid grid--2 grid--eq">
+        <section class="card form">
+          <h2>Telegram-канал</h2>
+          <label>Ссылка на канал<small>Кнопка «Следите за курсами в Telegram» в шапке. Пусто: кнопка видна, но никуда не ведёт.</small>
+            <input class="in" type="url" name="telegram_url" value="<?= h($s['telegram_url']) ?>" placeholder="https://t.me/kurstoday"></label>
+        </section>
+        <section class="card form">
+          <h2>Объявление над сайтом</h2>
+          <label class="row-sw"><span class="sw"><input type="checkbox" name="notice_on" value="1"<?= $s['notice_on'] ? ' checked' : '' ?>><i></i></span> Показывать полосу с объявлением под шапкой</label>
+          <label>Текст на узбекском<input class="in" name="notice_uz" maxlength="220" value="<?= h($s['notice_uz']) ?>"></label>
+          <label>Текст на русском<input class="in" name="notice_ru" maxlength="220" value="<?= h($s['notice_ru']) ?>"></label>
+        </section>
+      </div>
+      <div class="card savebar"><button class="btn" name="action" value="save_settings">Сохранить</button><span class="muted">Изменения появляются на сайте сразу.</span></div>
     </form>
 <?php }
 
@@ -1267,7 +1288,18 @@ h2 { font-size: 15px; margin: 0; }
 .side a:hover, .side button:hover { background: rgba(255,255,255,.06); color: #fff; }
 .side a[aria-current] { background: var(--blue); color: #fff; box-shadow: 0 6px 18px rgba(22,82,240,.35); }
 .side svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.main { padding: 30px 34px 60px; max-width: 1280px; width: 100%; animation: in .45s ease both; }
+.main { padding: 30px 34px 60px; max-width: 1280px; width: 100%; margin: 0 auto; animation: in .45s ease both; }
+.grid--eq { align-items: stretch; } .grid--eq > .card, .grid--eq > .stack { margin-bottom: 16px; } .grid--eq > .card { max-width: none; }
+.stack { display: flex; flex-direction: column; gap: 16px; } .stack > .card { margin: 0; flex: 1; max-width: none; }
+.savebar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 20px; }
+details.fold > summary { list-style: none; cursor: pointer; margin: 0; user-select: none; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary h2::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 12px 2px 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .2s; }
+details.fold[open] > summary h2::before { transform: rotate(45deg); }
+details.fold[open] > summary { margin-bottom: 14px; }
+.fold__bar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+details.more > summary { cursor: pointer; font-size: 13px; color: var(--blue); font-weight: 700; }
+details.more[open] > summary { margin-bottom: 8px; }
 @keyframes in { from { opacity: 0; transform: translateY(8px); } }
 .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; margin-bottom: 22px; }
 .head .muted { max-width: 640px; }
@@ -1379,7 +1411,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--blue); }
 a.btn { text-decoration: none; display: inline-block; }
 .btn--danger { background: var(--red); box-shadow: none; }
 .btn[disabled] { opacity: .45; cursor: not-allowed; }
-.posts { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+.posts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
 .post { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: #fafcff; }
 .post img { width: 100%; border-radius: 10px; display: block; box-shadow: 0 6px 18px -10px rgba(14,26,51,.4); }
 .post__txt { white-space: pre-wrap; font-size: 12.5px; line-height: 1.5; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; max-height: 340px; overflow: auto; }
@@ -1389,6 +1421,9 @@ a.btn { text-decoration: none; display: inline-block; }
 .post__btns { margin-top: auto; display: flex; gap: 8px; flex-wrap: wrap; } .post__btns .btn { flex: 1; }
 .sched { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
 .sched__row { display: grid; grid-template-columns: 140px minmax(0, 1fr) 100px; gap: 8px; }
+@media (max-width: 600px) { .sched__row { grid-template-columns: 1fr 1fr; padding-bottom: 8px; border-bottom: 1px dashed var(--line); } .sched__row select:nth-child(2) { grid-column: 1 / -1; grid-row: 2; } }
+.grid--eq > :only-child { grid-column: 1 / -1; }
+@media (max-width: 860px) { .kpis > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
 .btn--danger:hover { box-shadow: 0 8px 20px rgba(217,58,58,.3); }
 .danger { border-color: #f3d4d4; }
 .diag { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -1440,7 +1475,11 @@ a.btn { text-decoration: none; display: inline-block; }
 .live { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-weight: 700; font-size: 13px; }
 .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 0 rgba(18,161,80,.5); animation: livep 2s infinite; }
 @keyframes livep { 70% { box-shadow: 0 0 0 8px rgba(18,161,80,0); } 100% { box-shadow: 0 0 0 0 rgba(18,161,80,0); } }
-.health { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.health { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+.hl b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1200px) { .health { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .health { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 600px) { .health { grid-template-columns: 1fr; gap: 8px; } }
 .hl { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 12px; background: #fff; border: 1px solid var(--line); text-decoration: none; font-size: 13px; transition: border-color .15s; }
 .hl:hover { border-color: #c9d6f2; }
 .hl i { width: 8px; height: 8px; border-radius: 50%; background: #b8c3d8; flex: none; }
