@@ -186,6 +186,7 @@ final class View
         $avg = $cbu && $bySell ? (array_sum(array_column($bySell, 'sell')) / count($bySell) / $cbu - 1) * 100 : null;
         return [
             'sbank' => $bySell[0]['name'] ?? '', 'sell' => $bySell[0]['sell'] ?? null,
+            'wsell' => $bySell ? $bySell[count($bySell) - 1]['sell'] : null,
             'bbank' => $byBuy[0]['name'] ?? '', 'buy' => $byBuy[0]['buy'] ?? null,
             'cbu' => $cbu, 'avg' => $avg,
         ];

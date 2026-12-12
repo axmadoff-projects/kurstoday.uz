@@ -41,6 +41,7 @@ final class Branches
         'davr-bank'              => '/davr|давр/u',
         'asia-alliance-bank'     => '/asia ?alliance|азия ?альянс|осиё альянс/u',
         'smartbank'              => '/open ?bank|опен ?банк|smart ?bank/u',
+        'saderat-bank'           => '/saderat|садерат/u',
     ];
 
     public static function matchSlug(array $tags): ?string

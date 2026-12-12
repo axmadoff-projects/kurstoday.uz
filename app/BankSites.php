@@ -46,6 +46,7 @@ final class BankSites
         'asia-alliance-bank'   => ['name' => 'Asia Alliance Bank', 'url' => 'https://aab.uz/uz/', 'parse' => 'text', 'order' => 'bs'],
         'trastbank'            => ['name' => 'Trastbank', 'url' => 'https://trustbank.uz/uz/services/exchange-rates/', 'parse' => 'text', 'order' => 'bs'],
         'davr-bank'            => ['name' => 'Davr bank', 'url' => 'https://abbdavr-bank.uz/uz/exchange-rate', 'parse' => 'text', 'order' => 'csb'],
+        'saderat-bank'         => ['name' => 'Saderat Bank', 'url' => 'https://saderatbank.uz/', 'parse' => 'text', 'order' => 'bs'],
         // octobank.uz (ravnaq-bank) is behind a bot check: bank.uz only.
     ];
 

@@ -55,8 +55,31 @@ if ($view->data) {
     if ($fv) {
         $faq[] = [$t['faq_q2'], $view->tr('faq_a2', $fv) . ($pv && $pv['avg'] !== null ? $view->tr('faq_a2avg', $pv) : '')];
     }
+    if ($fv) {
+        $fcode = $pv ? $view->pageCcy : 'USD';
+        $raw = $fv['raw'];
+        $faq[] = [$view->tr('faq_q5', $fv), $view->tr('faq_a5', $fv)];
+        if ($raw['wsell'] !== null && $raw['sell'] !== null && $raw['wsell'] > $raw['sell']) {
+            [$kMul, $kTxt] = $t['ccy_k'][$fcode] ?? [1000, '1 000'];
+            $gap = $raw['wsell'] - $raw['sell'];
+            $faq[] = [$t['faq_q6'], $view->tr('faq_a6', $fv + ['wsell' => $fmtR($raw['wsell']), 'gap' => $view->num($gap, fmod($gap, 1.0) == 0.0 ? 0 : 2),
+                'gapk' => $view->num($gap * $kMul), 'k' => $kTxt, 'name_l' => $lc($fv['name'])])];
+        }
+        $nx = $view->cbuNext()[$fcode] ?? null;
+        $now = $cbu[$fcode] ?? null;
+        if ($nx && $now) {
+            $nr = $nx['rate'] / max(1, $nx['nominal']);
+            $d = round($nr - $now['rate'] / max(1, $now['nominal']), 2);
+            $faq[] = [$t['faq_q7'], $view->tr('faq_a7', $fv + ['ndate' => preg_replace('/,? \d{4}$/', '', $view->dateLong($nx['date'])),
+                'nrate' => $view->num($nr, 2), 'ndiff' => ($d > 0 ? '+' : ($d < 0 ? '−' : '')) . $view->num(abs($d), 2), 'name_l' => $lc($fv['name'])])];
+        } else {
+            $faq[] = [$t['faq_q7'], $t['faq_a7none']];
+        }
+    }
     $faq[] = [$t['faq_q3'], $t['faq_a3']];
     $faq[] = [$t['faq_q4'], $t['faq_a4']];
+    $faq[] = [$t['faq_q8'], $t['faq_a8']];
+    $faq[] = [$t['faq_q9'], $t['faq_a9'], ($view->lang === 'ru' ? '/ru' : '') . '/arxiv/'];
 }
 $pageUrl = $site . $view->url($view->lang);
 $homeUrl = $site . $view->url($view->lang, '');
@@ -452,8 +475,8 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
   <section class="wrap block faq" id="faq" aria-labelledby="faq-h">
     <div class="block__head"><div><h2 id="faq-h"><?= $view->e($t['faq_title']) ?></h2></div></div>
     <div class="faq__list">
-      <?php foreach ($faq as $i => [$q, $a]): ?>
-      <details class="faq__item"<?= $i === 0 ? ' open' : '' ?>><summary><?= $view->e($q) ?></summary><p><?= $view->e($a) ?></p></details>
+      <?php foreach ($faq as $i => $f): [$q, $a] = $f; ?>
+      <details class="faq__item"<?= $i === 0 ? ' open' : '' ?>><summary><?= $view->e($q) ?></summary><p><?= $view->e($a) ?><?php if (!empty($f[2])): ?> <a href="<?= $view->e($f[2]) ?>"><?= $view->e($t['faq_more'] ?? '→') ?></a><?php endif ?></p></details>
       <?php endforeach; ?>
     </div>
   </section>
