@@ -10,8 +10,7 @@
       optional: 'необязательно, чтобы мы могли связаться', ph: 'Напишите сообщение…', send: 'Отправить',
       sent: 'Отправлено. Ответ придёт сюда: окно можно закрыть, мы покажем ответ сразу, как он появится.', reply: 'Новый ответ поддержки', you: 'Вы', op: 'Поддержка',
       closed: 'Обращение закрыто. Напишите, если появится новый вопрос.',
-      err: 'Не удалось отправить. Попробуйте ещё раз.', slow: 'Слишком часто. Подождите минуту.', off: 'Чат временно недоступен.',
-      q: ['Где выгоднее купить доллар?', 'Курс на сайте не совпадает с банком', 'Реклама и сотрудничество']
+      err: 'Не удалось отправить. Попробуйте ещё раз.', slow: 'Слишком часто. Подождите минуту.', off: 'Чат временно недоступен.'
     },
     uz: {
       title: 'KursToday yordam', sub: 'Odatda 15 daqiqa ichida javob beramiz', open: 'Yordam chatini ochish', close: 'Yopish',
@@ -20,8 +19,7 @@
       optional: 'ixtiyoriy, siz bilan bog‘lanishimiz uchun', ph: 'Xabar yozing…', send: 'Yuborish',
       sent: 'Yuborildi. Oynani yopishingiz mumkin: javob kelishi bilan uni ko‘rsatamiz.', reply: 'Yordamdan yangi javob', you: 'Siz', op: 'Yordam',
       closed: 'Murojaat yopildi. Yangi savol bo‘lsa, yozing.',
-      err: 'Yuborib bo‘lmadi. Qayta urinib ko‘ring.', slow: 'Juda tez. Bir daqiqa kuting.', off: 'Chat vaqtincha ishlamayapti.',
-      q: ['Dollarni qayerda arzon olsa bo‘ladi?', 'Saytdagi kurs bankdagidan farq qiladi', 'Reklama va hamkorlik']
+      err: 'Yuborib bo‘lmadi. Qayta urinib ko‘ring.', slow: 'Juda tez. Bir daqiqa kuting.', off: 'Chat vaqtincha ishlamayapti.'
     }
   }[LANG];
   var KEY = 'kt_chat', API = '/api/chat.php';
@@ -49,8 +47,7 @@
     '<section class="ktc__panel" role="dialog" aria-label="' + esc(T.title) + '" hidden>' +
       '<header class="ktc__head">' + LOGO + '<div><b>' + esc(T.title) + '</b><small><i></i>' + esc(T.sub) + '</small></div>' +
         '<button type="button" class="ktc__x" aria-label="' + esc(T.close) + '">' + X + '</button></header>' +
-      '<div class="ktc__body" aria-live="polite"><div class="ktc__msg ktc__msg--o"><p>' + esc(T.hello) + '</p></div><div class="ktc__list"></div>' +
-        '<div class="ktc__quick">' + T.q.map(function (q) { return '<button type="button">' + esc(q) + '</button>'; }).join('') + '</div></div>' +
+      '<div class="ktc__body" aria-live="polite"><div class="ktc__msg ktc__msg--o"><p>' + esc(T.hello) + '</p></div><div class="ktc__list"></div></div>' +
       '<form class="ktc__form" novalidate>' +
         '<div class="ktc__who"><input name="n" maxlength="40" placeholder="' + esc(T.name) + '" autocomplete="given-name"><input name="c" maxlength="60" placeholder="' + esc(T.contact) + '" autocomplete="tel"><small>' + esc(T.optional) + '</small></div>' +
         '<input class="ktc__hp" name="hp" tabindex="-1" autocomplete="off" aria-hidden="true">' +
@@ -80,7 +77,6 @@
       return '<div class="ktc__msg ktc__msg--' + (m.f === 'u' ? 'u' : 'o') + (m.pending ? ' is-pending' : '') + '"><p>' + linkify(m.x) + '</p><small>' + (m.f === 'u' ? '' : esc(T.op) + ' · ') + hhmm(m.t) + '</small></div>';
     }).join('');
     var has = msgs.length > 0 || !!st.id;
-    $('.ktc__quick').hidden = has;
     $('.ktc__who').hidden = has;
     var body = $('.ktc__body'); body.scrollTop = body.scrollHeight;
   }
@@ -123,7 +119,6 @@
   $('.ktc__x').addEventListener('click', function () { open(false); btn.focus(); });
   nudge.addEventListener('click', function (e) { if (e.target.closest('.ktc__nx')) { nudge.hidden = true; sessionStorage.setItem('kt_nudge', '1'); return; } open(true); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isOpen) open(false); });
-  $('.ktc__quick').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { ta.value = b.textContent; ta.focus(); grow(); } });
   function grow() { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 120) + 'px'; }
   ta.addEventListener('input', grow);
   ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit')); } });

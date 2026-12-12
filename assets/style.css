@@ -1448,10 +1448,6 @@ a.bt__r span:first-child { color: var(--blue); font-weight: 700; }
 .ktc__msg--u p a { color: #fff; }
 .ktc__msg.is-pending { opacity: .6; }
 .ktc__sys { margin: 4px auto; font-size: 12px; color: var(--muted); text-align: center; }
-.ktc__quick { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 4px; }
-.ktc__quick[hidden] { display: none; }
-.ktc__quick button { font: inherit; font-size: 13px; font-weight: 700; color: var(--kb); background: #fff; border: 1px solid #cddaf7; border-radius: 999px; padding: 7px 12px; cursor: pointer; text-align: left; }
-.ktc__quick button:hover { background: #eef3ff; }
 .ktc__form { padding: 10px 12px 12px; border-top: 1px solid var(--line); background: #fff; }
 .ktc__who { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
 .ktc__who[hidden] { display: none; }
