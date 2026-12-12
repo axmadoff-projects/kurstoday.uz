@@ -398,7 +398,6 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
     <div class="wrap ai__in">
       <div class="block__head">
         <div>
-          <p class="ai__badge"><span class="dot"></span><?= $view->e($t['ai_badge']) ?></p>
           <h2 id="ai-h"><?= $view->e($t['ai_title']) ?></h2>
           <p class="block__sub"><?= $view->e($t['ai_lead']) ?></p>
         </div>
@@ -409,7 +408,7 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
         </div>
       </div>
       <div class="ai__tabs" role="tablist" id="ai-tabs">
-        <?php foreach (['sum' => 'ai_t_sum', 'spread' => 'ai_t_spread', 'trend' => 'ai_t_trend', 'rank' => 'ai_t_rank', 'gap' => 'ai_t_gap'] as $k => $lbl): ?>
+        <?php foreach (['sum' => 'ai_t_sum', 'spread' => 'ai_t_spread', 'trend' => 'ai_t_trend', 'rank' => 'ai_t_rank'] as $k => $lbl): ?>
           <button type="button" role="tab" id="ai-tab-<?= $k ?>" aria-controls="ai-<?= $k ?>" aria-selected="<?= $k === 'sum' ? 'true' : 'false' ?>" data-tab="<?= $k ?>"><?= $view->e($t[$lbl]) ?></button>
         <?php endforeach; ?>
         <span class="ai__ink" aria-hidden="true"></span>
@@ -428,7 +427,6 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
             </svg>
             <p class="ai__gv"><b id="ai-gv">—</b><span id="ai-gt"></span></p>
             <p class="ai__gs"><span id="ai-gmin"></span><span id="ai-gmax"></span></p>
-            <p class="ai__wait"><?= $view->e($t['ai_next_wait']) ?></p>
           </div>
           <div class="ai__card ai__next" id="ai-next" hidden>
             <p class="ai__cap" id="ai-next-cap"></p>
@@ -461,11 +459,6 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
       <div class="ai__panel" role="tabpanel" id="ai-rank" aria-labelledby="ai-tab-rank" hidden>
         <p class="ai__hint"><?= $view->e($t['ai_rank_lead']) ?></p>
         <div class="ai__card"><ol class="bars" id="ai-rank-list"></ol></div>
-      </div>
-
-      <div class="ai__panel" role="tabpanel" id="ai-gap" aria-labelledby="ai-tab-gap" hidden>
-        <p class="ai__hint" id="ai-gap-lead"></p>
-        <div class="ai__card"><ol class="bars bars--gap" id="ai-gap-list"></ol></div>
       </div>
     </div>
   </section>

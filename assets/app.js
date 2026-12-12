@@ -405,8 +405,9 @@
     if (cbu) { cl.style.left = X(cbu) + '%'; cl.innerHTML = '<span>' + esc(T.sp_cbu) + ' ' + rate(cbu) + '</span>'; }
     var maxLvl = Math.max.apply(null, Object.keys(seen).map(function (k) { return seen[k]; }));
     ax.style.setProperty('--rows', Math.max(3, maxLvl));
-    $('sp-lo').textContent = '◀ ' + rate(st.best);
-    $('sp-hi').textContent = rate(st.worst) + ' ▶';
+    // Best and worst quotes are labelled under their own dots, not at the axis ends.
+    $('sp-lo').textContent = rate(st.best); $('sp-lo').style.left = X(st.best) + '%';
+    $('sp-hi').textContent = rate(st.worst); $('sp-hi').style.left = X(st.worst) + '%';
     // Key numbers.
     var gap = Math.abs(st.worst - st.best);
     $('sp-gap').textContent = rate(gap) + ' ' + T.sum;
@@ -500,11 +501,22 @@
   }
   function bars(el, rows) {
     el.innerHTML = rows.map(function (r, i) {
-      return '<li style="--w:' + Math.max(2, Math.min(100, r.w)).toFixed(1) + '%;--d:' + (i * 45) + 'ms" data-slug="' + esc(r.slug || '') + '">' +
-        '<span class="bars__n"><em>' + (i + 1) + '</em>' + esc(r.name) + (r.tag ? '<i>' + esc(r.tag) + '</i>' : '') + '</span>' +
-        '<span class="bars__t"><span class="bars__f"></span></span><b>' + r.v + '</b></li>';
+      return '<li style="--w:' + Math.max(2, Math.min(100, r.w)).toFixed(1) + '%;--d:' + (i * 55) + 'ms" data-slug="' + esc(r.slug || '') + '">' +
+        '<em>' + (i + 1) + '</em><span class="bars__n"><b>' + esc(r.name) + '</b>' + (r.tag ? '<small>' + esc(r.tag) + '</small>' : '') + '</span>' +
+        '<span class="bars__t"><span class="bars__f"></span></span><b class="bars__v" data-v="' + r.n + '">' + (AI.live ? '0' : r.v) + '</b></li>';
     }).join('');
-    el.classList.remove('go'); void el.offsetWidth; if (AI.live) el.classList.add('go');
+    el.classList.remove('go'); void el.offsetWidth; if (AI.live) { el.classList.add('go'); countBars(el); }
+  }
+  // Scores count up together with the bars.
+  function countBars(el) {
+    var vs = el.querySelectorAll('.bars__v');
+    if (REDUCED) { vs.forEach(function (v) { v.textContent = v.dataset.v; }); return; }
+    var t0 = null;
+    (function step(t) {
+      t0 = t0 || t; var k = Math.min(1, (t - t0) / 1100), e = 1 - Math.pow(1 - k, 3);
+      vs.forEach(function (v) { v.textContent = Math.round(+v.dataset.v * e); });
+      if (k < 1) requestAnimationFrame(step);
+    })(performance.now());
   }
   function renderAI(list, st) {
     if (!$('ai-story')) return;
@@ -564,17 +576,8 @@
     }
     // Benefit ranking.
     if ($('ai-rank-list')) bars($('ai-rank-list'), idx.slice(0, 10).map(function (a) {
-      return { name: a.name, slug: a.slug, w: a.score, v: fmt(a.score, 0), tag: a.wins ? tr(T.ai_best_n, { n: a.wins }) : '' };
+      return { name: a.name, slug: a.slug, w: a.score, v: fmt(a.score, 0), n: Math.round(a.score), tag: a.wins ? tr(T.ai_best_n, { n: a.wins, m: a.n }) : '' };
     }));
-    // Buy/sell gap for the current currency.
-    if ($('ai-gap-list')) {
-      $('ai-gap-lead').textContent = tr(T.ai_gap_lead, { ccy: S.ccy });
-      var g = banksOf(S.ccy).filter(function (b) { return b.buy != null && b.sell != null; })
-        .map(function (b) { return { name: b.name, slug: b.slug, p: (b.sell - b.buy) / b.sell * 100, d: b.sell - b.buy }; })
-        .sort(function (a, b) { return a.p - b.p; });
-      var gm = Math.max.apply(null, g.map(function (x) { return x.p; }).concat([0.01]));
-      bars($('ai-gap-list'), g.slice(0, 12).map(function (x) { return { name: x.name, slug: x.slug, w: x.p / gm * 100, v: fmt(x.p, 2) + '% · ' + rate(x.d) }; }));
-    }
   }
   function drawGauge() {
     var g = AI.gauge, needle = $('ai-needle'); if (!needle) return;
@@ -620,7 +623,7 @@
       aiTabs.scrollTo({ left: b.offsetLeft - (aiTabs.clientWidth - b.offsetWidth) / 2, behavior: REDUCED ? 'auto' : 'smooth' });
       // Replay the panel's entrance.
       var panel = $('ai-' + AI.tab);
-      panel.querySelectorAll('.bars, .tr').forEach(function (el) { el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); });
+      panel.querySelectorAll('.bars, .tr').forEach(function (el) { el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); if (el.classList.contains('bars')) countBars(el); });
       if (AI.tab === 'spread' && spAx && !spAx._live) { spAx._live = true; render(); }
       if (AI.tab === 'sum') { drawGauge(); typeStory(); }
     });
@@ -629,14 +632,14 @@
     var aiSec = $('spread');
     var go = function () {
       AI.live = true; $('spread').classList.add('is-live'); moveInk(); typeStory(); drawGauge();
-      document.querySelectorAll('.ai .bars, .ai .tr').forEach(function (el) { el.classList.add('go'); });
+      document.querySelectorAll('.ai .bars, .ai .tr').forEach(function (el) { el.classList.add('go'); if (el.classList.contains('bars')) countBars(el); });
     };
     if ('IntersectionObserver' in window && !REDUCED) {
       var aio = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { aio.disconnect(); go(); } }, { threshold: .1 });
       aio.observe(aiSec);
     } else setTimeout(go, 0); // after the first render has filled the data
-    ['ai-rank-list', 'ai-gap-list'].forEach(function (id) {
-      $(id).addEventListener('click', function (e) {
+    ['ai-rank-list'].forEach(function (id) {
+      if ($(id)) $(id).addEventListener('click', function (e) {
         var li = e.target.closest('li[data-slug]'); if (!li || !li.dataset.slug) return;
         S.open = li.dataset.slug; S.all = true; render();
         var row = document.querySelector('#b-list .row[data-slug="' + li.dataset.slug + '"]');

@@ -1549,3 +1549,31 @@ a.bt__r span:first-child { color: var(--blue); font-weight: 700; }
 #f-rate:empty::before { content: "\00a0"; }
 #f-alt:empty { min-height: 172px; }
 @media (max-width: 600px) { #f-alt:empty { min-height: 148px; } .win__head { min-height: 28px; } }
+
+/* Bank ranking v2 (12-12): full names, no clipping, score counts up with the bar */
+.ai .bars { gap: 2px; }
+.ai .bars li { grid-template-columns: 28px minmax(0, 300px) minmax(0, 1fr) 64px; gap: 16px; padding: 10px 12px; border-radius: 12px; }
+.ai .bars li + li { box-shadow: inset 0 1px 0 #eef2f8; }
+.ai .bars li:hover { background: #f5f8ff; box-shadow: none; }
+.ai .bars li:hover + li { box-shadow: none; }
+.ai .bars > li > em { font-style: normal; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: #eef2f8; color: var(--ink-2); font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ai .bars li:nth-child(-n+3) > em { background: var(--blue); color: #fff; }
+.ai .bars__n { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 1px; white-space: normal; overflow: visible; font-weight: 700; line-height: 1.25; }
+.ai .bars__n b { font-size: 15px; color: var(--ink); }
+.ai .bars__n small { font-size: 12px; font-weight: 600; color: var(--muted); }
+.ai .bars__t { height: 8px; border-radius: 999px; }
+.ai .bars__f { border-radius: 999px; }
+.ai .bars__v { font-size: 18px; font-weight: 800; color: var(--ink); text-align: right; }
+.ai .bars__v::after { content: "/100"; font-size: 11px; font-weight: 600; color: var(--muted); margin-left: 2px; }
+.ai .bars li { opacity: 0; transform: translateY(6px); transition: opacity .4s ease, transform .4s ease, background .2s; transition-delay: var(--d, 0ms), var(--d, 0ms), 0ms; }
+.ai .bars.go li { opacity: 1; transform: none; }
+@media (max-width: 860px) {
+  .ai .bars li { grid-template-columns: 26px minmax(0, 1fr) 64px; gap: 6px 12px; }
+  .ai .bars__t { grid-column: 2 / -1; grid-row: 2; }
+}
+@media (prefers-reduced-motion: reduce) { .ai .bars li { opacity: 1; transform: none; } }
+.ai .tr__c { grid-template-columns: 22px 92px minmax(0, 1fr); }
+.ai .tr__c svg { padding-right: 8px; }
+.ai .sp__scale { position: relative; display: block; height: 22px; }
+.ai .sp__scale span { position: absolute; top: 4px; transform: translateX(-50%); white-space: nowrap; font-weight: 800; font-variant-numeric: tabular-nums; transition: left .9s cubic-bezier(.2,.9,.2,1); }
+.ai .sp__scale #sp-lo { color: var(--blue); }
