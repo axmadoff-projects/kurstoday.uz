@@ -143,6 +143,8 @@ require_once __DIR__ . '/../app/Channel.php';
 $nx = ['USD' => ['rate' => 12172.12, 'nominal' => 1, 'date' => '2026-12-12'], 'EUR' => ['rate' => 13173.89, 'nominal' => 1, 'date' => '2026-12-12']];
 $nx2 = $nx; $nx2['USD']['rate'] = 12170.0;
 check(Channel::nextSig($nx) === Channel::nextSig($nx) && Channel::nextSig($nx) !== Channel::nextSig($nx2), 'CBU next: revision changes the fingerprint');
+check(Channel::alertStart(['on' => true, 'schedule' => [['time' => '13:00', 'kind' => 'top', 'ccy' => 'USD'], ['time' => '09:00', 'kind' => 'series', 'ccy' => 'USD']]]) === '09:00'
+    && Channel::alertStart(['on' => false, 'schedule' => []]) === '10:00', 'alerts start at the first morning dollar post, else 10:00');
 
 echo $fail ? "\n$fail failed\n" : "\nall passed\n";
 exit($fail ? 1 : 0);

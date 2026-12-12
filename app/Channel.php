@@ -743,8 +743,25 @@ final class Channel
     /**
      * Called from cron after each rate update. When the dollar rate changed in at least alert_min banks
      * since the last published dollar post or alert, posts what changed to every language channel.
-     * Works in the daytime only (08:00-21:00); overnight changes are covered by the morning posts.
+     * Works in the daytime only (from alertStart() to 21:00); overnight and morning changes are covered by the morning post.
      */
+    /**
+     * When change alerts start each day: at the first scheduled dollar post (it publishes the morning rates
+     * and resets the base), or at 10:00 when no such post is scheduled. Never before 08:00.
+     */
+    public static function alertStart(array $s): string
+    {
+        $times = [];
+        if (!empty($s['on'])) {
+            foreach ($s['schedule'] ?? [] as $item) {
+                if (($item['ccy'] ?? 'USD') === 'USD' || in_array($item['kind'] ?? '', ['series', 'cbu'], true)) {
+                    $times[] = (string) $item['time'];
+                }
+            }
+        }
+        return max('08:00', $times ? min($times) : '10:00');
+    }
+
     public function runAlerts(?int $now = null): ?int
     {
         $s = $this->settings();
@@ -757,8 +774,9 @@ final class Channel
         $cur = $this->usdSnapshot();
         $base = $s['alert_base'] ?? [];
         $hour = (int) $local->format('G');
-        if (empty($base['q']) || ($base['day'] ?? '') !== $day || $hour < 8 || $hour >= 21) {
-            // a new day (or night): start counting from the current rates
+        if (empty($base['q']) || ($base['day'] ?? '') !== $day || $local->format('H:i') < self::alertStart($s) || $hour >= 21) {
+            // a new day, the night, or the banks' morning repricing before the first morning post:
+            // keep counting from the current rates (morning rates are covered by that post)
             $s['alert_base'] = ['day' => $day, 'q' => $cur];
             $this->save($s);
             return null;
