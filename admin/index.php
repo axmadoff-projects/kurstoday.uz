@@ -1051,7 +1051,7 @@ function pageChannel(Channel $chn, Support $sup, string $csrf): void
       <section class="card form">
       <?php $ap = $chn->alertPreview(array_key_first(array_filter($s['chats'])) ?: 'ru'); ?>
       <h2>Уведомления об изменении курса</h2>
-        <p class="muted">С <?= Channel::alertStart($s) ?> (после утренней серии) до 21:00: если курс доллара с последнего поста поменялся хотя бы в N банках, уходит текстовый пост «было → стало». Сейчас изменился в <?= (int) $ap['count'] ?> банк(ах).</p>
+        <p class="muted">С <?= Channel::alertStart($s) ?> (после утренней серии) до 18:00: если курс доллара с последнего поста поменялся хотя бы в N банках, уходит текстовый пост «было → стало». Сейчас изменился в <?= (int) $ap['count'] ?> банк(ах).</p>
         <label class="row-sw"><span class="sw"><input type="checkbox" name="alert_on" value="1"<?= !empty($s['alert_on']) ? ' checked' : '' ?>><i></i></span> Публиковать автоматически</label>
         <label>Минимум банков с изменением<input class="in" type="number" name="alert_min" min="2" max="30" value="<?= (int) $s['alert_min'] ?>" style="max-width:120px"></label>
         <details class="more"><summary>Как выглядит пост<?= $ap['sample'] ? ' (пример)' : '' ?></summary><div class="post__txt"><?= strip_tags($ap['text'], '<b><i><a>') ?></div></details>

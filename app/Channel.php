@@ -849,7 +849,7 @@ final class Channel
     /**
      * Called from cron after each rate update. When the dollar rate changed in at least alert_min banks
      * since the last published dollar post or alert, posts what changed to every language channel.
-     * Works in the daytime only (from alertStart() to 21:00); overnight and morning changes are covered by the morning post.
+     * Works in the daytime only (from alertStart() to 18:00, user 12-12); overnight and morning changes are covered by the morning post.
      */
     /**
      * When change alerts start each day: at the morning series post (else the first scheduled dollar post) (it publishes the morning rates
@@ -883,7 +883,7 @@ final class Channel
         $cur = $this->usdSnapshot();
         $base = $s['alert_base'] ?? [];
         $hour = (int) $local->format('G');
-        if (empty($base['q']) || ($base['day'] ?? '') !== $day || $local->format('H:i') < self::alertStart($s) || $hour >= 21) {
+        if (empty($base['q']) || ($base['day'] ?? '') !== $day || $local->format('H:i') < self::alertStart($s) || $local->format('H:i') > '18:05') { // until the 18:00 run (user's choice)
             // a new day, the night, or the banks' morning repricing before the first morning post:
             // keep counting from the current rates (morning rates are covered by that post)
             $s['alert_base'] = ['day' => $day, 'q' => $cur, 'at' => $now];
