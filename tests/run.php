@@ -156,6 +156,9 @@ $ar = '<table><tr><th>Дата торгов</th><th>Наименование в�
 check(Forecast::parseArchive($ar) === ['2026-12-11' => 12172.12, '2026-12-10' => 12147.71], 'forecast: exchange archive, USD rows only');
 check(Forecast::bias([['open' => 1, 'wavg' => 3], ['open' => 1, 'wavg' => 5]]) === 0.0
     && Forecast::bias([['open' => 10, 'wavg' => 12], ['open' => 10, 'wavg' => 15], ['open' => 10, 'wavg' => 11]]) === 2.0, 'forecast: correction is the median, after 3 days');
+check(Forecast::model(110.0, [100, 102, 102, 104, 106, 108, 110], null, null) === 112.0
+    && Forecast::model(110.0, [100, 110], null, null) === null
+    && Forecast::model(110.0, [100, 102, 104, 106, 108, 110], 120.0, 116.0) === 114.0, 'forecast: market model (momentum, weekend repeats skipped, banks\' intraday move)');
 $fdir = sys_get_temp_dir() . '/kt-fc-' . getmypid(); @mkdir($fdir);
 $fs = new Store($fdir);
 $fs->save(['day' => '2026-12-10', 'hist' => [['day' => '2026-12-07', 'open' => 100.0, 'wavg' => 101.0], ['day' => '2026-12-08', 'open' => 100.0, 'wavg' => 102.0], ['day' => '2026-12-09', 'open' => 100.0, 'wavg' => 103.0]], 'diag' => [], 'open' => ['v' => 12180.0, 'at' => '10:05']], 'forecast');

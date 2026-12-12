@@ -53,7 +53,17 @@ if ($next && ($next['USD']['date'] ?? '') > $today) {
 require_once __DIR__ . '/../app/Forecast.php';
 try {
     $usd = $data['cbu']['USD'] ?? null;
-    $fc = Forecast::run($store, fn(string $u) => Http::get($u, $config), $usd ? $usd['rate'] / max(1, $usd['nominal'] ?? 1) : null);
+    $hist = $store->load('history') ?? [];
+    ksort($hist);
+    $series = [];
+    foreach ($hist as $d => $row) if ($d <= $today && isset($row['USD'])) $series[] = (float) $row['USD'];
+    $usdRate = $usd ? $usd['rate'] / max(1, $usd['nominal'] ?? 1) : null;
+    if ($usdRate && (!$series || abs(end($series) - $usdRate) > 0.001)) $series[] = $usdRate;
+    $mids = [];
+    foreach ($data['banks']['USD'] ?? [] as $b) if (!empty($b['buy']) && !empty($b['sell'])) $mids[] = ($b['buy'] + $b['sell']) / 2;
+    sort($mids);
+    $mid = $mids ? (count($mids) % 2 ? $mids[intdiv(count($mids), 2)] : ($mids[count($mids) / 2 - 1] + $mids[count($mids) / 2]) / 2) : null;
+    $fc = Forecast::run($store, fn(string $u) => Http::get($u, $config), $usdRate, null, array_slice($series, -12), $mid);
     if (!empty($fc['pred'])) {
         echo date('c'), " forecast: ", $fc['pred'], " (", $fc['src'] ?? '', ")\n";
     }
