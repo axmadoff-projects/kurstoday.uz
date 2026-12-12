@@ -628,7 +628,7 @@ final class Channel
                 $done[] = $key;
                 if (($item['ccy'] ?? 'USD') === 'USD' || in_array($item['kind'], ['series', 'cbu'], true)) {
                     // the alert counts changes from what was just published
-                    $s['alert_base'] = ['day' => $day, 'q' => $this->usdSnapshot()];
+                    $s['alert_base'] = ['day' => $day, 'q' => $this->usdSnapshot(), 'at' => time()];
                 }
             } catch (Throwable $e) {
                 $s['sent'][$key] = 0; // do not retry every run; the error is in the log
@@ -886,7 +886,7 @@ final class Channel
         if (empty($base['q']) || ($base['day'] ?? '') !== $day || $local->format('H:i') < self::alertStart($s) || $hour >= 21) {
             // a new day, the night, or the banks' morning repricing before the first morning post:
             // keep counting from the current rates (morning rates are covered by that post)
-            $s['alert_base'] = ['day' => $day, 'q' => $cur];
+            $s['alert_base'] = ['day' => $day, 'q' => $cur, 'at' => $now];
             $this->save($s);
             return null;
         }
@@ -905,14 +905,14 @@ final class Channel
         foreach ($s['chats'] as $lang => $chat) {
             if ($chat === '') continue;
             try {
-                $this->sup->api('sendMessage', ['chat_id' => $chat, 'text' => $this->alertText($changed, $lang), 'parse_mode' => 'HTML', 'link_preview_options' => ['is_disabled' => true]]);
+                $this->sup->api('sendMessage', ['chat_id' => $chat, 'text' => $this->alertText($changed, $lang, $base['at'] ?? null), 'parse_mode' => 'HTML', 'link_preview_options' => ['is_disabled' => true]]);
                 $n++;
             } catch (Throwable $e) {
                 $this->sup->log('error', 'Канал ' . $chat . ': уведомление об изменении курса не отправлено: ' . $e->getMessage());
             }
         }
         $s = $this->settings();
-        $s['alert_base'] = ['day' => $day, 'q' => $cur];
+        $s['alert_base'] = ['day' => $day, 'q' => $cur, 'at' => $now];
         $s['alert_last'] = $now;
         $this->save($s);
         if ($n) {
@@ -940,18 +940,18 @@ final class Channel
                 $changed[$slug] = [[$buy === null ? null : $buy - 20, $sell === null ? null : $sell - 10], [$buy, $sell]];
             }
         }
-        return ['count' => $count, 'sample' => $sample, 'text' => $this->alertText($changed, $lang)];
+        return ['count' => $count, 'sample' => $sample, 'text' => $this->alertText($changed, $lang, $s['alert_base']['at'] ?? null)];
     }
 
     /** After a dollar post the alert counts changes from what was just published. */
     public function resetAlertBase(): void
     {
         $s = $this->settings();
-        $s['alert_base'] = ['day' => (new DateTimeImmutable('now', new DateTimeZone('Asia/Tashkent')))->format('Y-m-d'), 'q' => $this->usdSnapshot()];
+        $s['alert_base'] = ['day' => (new DateTimeImmutable('now', new DateTimeZone('Asia/Tashkent')))->format('Y-m-d'), 'q' => $this->usdSnapshot(), 'at' => time()];
         $this->save($s);
     }
 
-    public function alertText(array $changed, string $lang): string
+    public function alertText(array $changed, string $lang, ?int $from = null): string
     {
         $v = $this->view($lang);
         $L = self::L($lang);
@@ -965,12 +965,28 @@ final class Channel
             $arrow = $a === null || $b === null ? '' : ($b > $a ? ' 🔺' : ' 🔻');
             return ($a === null ? '—' : self::rate($a)) . ' → <b>' . ($b === null ? '—' : self::rate($b)) . '</b>' . $arrow;
         };
-        $out = '🔔 <b>' . ($ru ? 'В течение дня курс доллара изменился в ' . count($changed) . ' ' . self::plural(count($changed), 'банке', 'банках', 'банках') : 'Kun davomida ' . count($changed) . ' ta bankda dollar kursi özgardi') . "</b>\n"
+        $tz = new DateTimeZone('Asia/Tashkent');
+        $hm = fn(int $t) => (new DateTimeImmutable('@' . $t))->setTimezone($tz)->format('H:i');
+        // Period since the previous post (user's wish: "from 12:00 to 18:00 these banks changed"); a base set before 07:00 means "since the morning".
+        $since = $from && $hm($from) >= '07:00' && $hm($from) < $time ? $hm($from) : null;
+        $n = count($changed);
+        $title = $since
+            ? ($ru ? 'С ' . $since . ' до ' . $time . ' курс доллара изменился в ' . $n . ' ' . self::plural($n, 'банке', 'банках', 'банках') : $since . ' dan ' . $time . ' gaça ' . $n . ' ta bankda dollar kursi özgardi')
+            : ($ru ? 'В течение дня курс доллара изменился в ' . $n . ' ' . self::plural($n, 'банке', 'банках', 'банках') : 'Kun davomida ' . $n . ' ta bankda dollar kursi özgardi');
+        // When each bank changed (last change in the period), from the rate history.
+        $hist = ($this->store->load('bank_history') ?? [])['USD'] ?? [];
+        $when = [];
+        foreach ($changed as $slug => $_) {
+            foreach (array_reverse($hist[$slug] ?? []) as $r) {
+                if ($from && $r[0] > $from) { $when[$slug] = $hm((int) $r[0]); break; }
+            }
+        }
+        $out = '🔔 <b>' . $title . "</b>\n"
             . '📆 ' . $dmy . ' · 🕑 ' . $time . "\n\n";
         $i = 0;
         foreach ($changed as $slug => [$old, $new]) {
             if (++$i > 12) break;
-            $out .= '🏦 <b>' . $h($names[$slug] ?? $slug) . "</b>\n"
+            $out .= '🏦 <b>' . $h($names[$slug] ?? $slug) . '</b>' . (isset($when[$slug]) ? ' · ' . $when[$slug] : '') . "\n"
                 . '   ' . ($ru ? 'Покупка' : 'Sotib oliş') . ': ' . $fmt($old[0], $new[0]) . "\n"
                 . '   ' . ($ru ? 'Продажа' : 'Sotiş') . ': ' . $fmt($old[1], $new[1]) . "\n";
         }
