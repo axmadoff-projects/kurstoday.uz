@@ -393,70 +393,50 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
   <?php endif; ?>
   <?php $B['cbu'] = ob_get_clean(); ob_start(); ?>
   <?php if ($cbu): ?>
-  <section class="band ai" id="spread" aria-labelledby="ai-h">
-    <span class="ai__aurora" aria-hidden="true"></span>
-    <div class="wrap ai__in">
-      <div class="block__head">
+  <section class="mkt" id="spread" aria-labelledby="ai-h">
+    <div class="mkt__bg" aria-hidden="true"><i></i><i></i></div>
+    <div class="wrap mkt__in">
+      <div class="mkt__head">
         <div>
+          <p class="mkt__live"><span class="mkt__dot"></span>LIVE<?= $timeT ? ' · ' . $view->e($timeT) : '' ?></p>
           <h2 id="ai-h"><?= $view->e($t['ai_title']) ?></h2>
-          <p class="block__sub"><?= $view->e($t['ai_lead']) ?></p>
         </div>
-        <div class="seg seg--sm js-mode" role="radiogroup">
+        <div class="seg seg--sm js-mode mkt__seg" role="radiogroup">
           <span class="seg__thumb" aria-hidden="true"></span>
           <button type="button" role="radio" aria-checked="true" data-mode="buy"><?= $view->e($t['want_buy']) ?></button>
           <button type="button" role="radio" aria-checked="false" data-mode="sell"><?= $view->e($t['want_sell']) ?></button>
         </div>
       </div>
-      <div class="ai__tabs" role="tablist" id="ai-tabs">
-        <?php foreach (['sum' => 'ai_t_sum', 'spread' => 'ai_t_spread', 'trend' => 'ai_t_trend', 'rank' => 'ai_t_rank'] as $k => $lbl): ?>
-          <button type="button" role="tab" id="ai-tab-<?= $k ?>" aria-controls="ai-<?= $k ?>" aria-selected="<?= $k === 'sum' ? 'true' : 'false' ?>" data-tab="<?= $k ?>"><?= $view->e($t[$lbl]) ?></button>
-        <?php endforeach; ?>
-        <span class="ai__ink" aria-hidden="true"></span>
+
+      <div class="tk-row">
+        <div class="tk tk--hero"><span id="tk-best-cap"><?= $view->e($t['ai_k_best']) ?></span><b class="odo" id="tk-best">—</b><small id="tk-best-n"></small></div>
+        <div class="tk"><span><?= $view->e($t['tk_cbu']) ?></span><b class="odo" id="tk-cbu">—</b><small id="tk-cbu-n"></small></div>
+        <div class="tk"><span><?= $view->e($t['sp_gap']) ?></span><b class="odo" id="tk-gap">—</b><small id="tk-gap-n"></small></div>
+        <div class="tk"><span><?= $view->e($t['sp_moves']) ?></span><b class="tk__mv" id="tk-mv">—</b><small id="tk-mv-n"></small></div>
       </div>
 
-      <div class="ai__panel" role="tabpanel" id="ai-sum" aria-labelledby="ai-tab-sum">
-        <div class="pulse">
-          <div class="ai__card ch" id="ch">
-            <div class="ch__head">
-              <div>
-                <p class="ai__cap"><?= $view->e($t['ai_ch_cap']) ?></p>
-                <p class="ch__now"><b id="ch-now">—</b><span id="ch-d"></span></p>
-              </div>
-              <div class="ch__ccy" id="ch-ccy" role="radiogroup" aria-label="<?= $view->e($t['ai_ch_cap']) ?>"></div>
+      <div class="mkt__grid">
+        <div class="tc tc--chart ch" id="ch">
+          <div class="ch__head">
+            <div>
+              <p class="tc__cap"><?= $view->e($t['ai_ch_cap']) ?></p>
+              <p class="ch__now"><b id="ch-now">—</b><span id="ch-d"></span></p>
             </div>
-            <div class="ch__plot" id="ch-plot">
-              <svg id="ch-svg" aria-hidden="true"></svg>
-              <div class="ch__tip" id="ch-tip" hidden></div>
-            </div>
-            <div class="ch__foot"><span id="ch-min"></span><span id="ch-max"></span><span id="ch-tom"></span></div>
+            <div class="ch__ccy" id="ch-ccy" role="radiogroup" aria-label="<?= $view->e($t['ai_ch_cap']) ?>"></div>
           </div>
-          <ul class="tiles">
-            <li class="tile tile--hero"><span id="k-best-cap"><?= $view->e($t['ai_k_best']) ?></span><b id="k-best">—</b><small id="k-best-n"></small></li>
-            <li class="tile"><span><?= $view->e($t['sp_gap']) ?></span><b id="sp-gap">—</b><small id="sp-gap-n"></small></li>
-            <li class="tile"><span><?= $view->e($t['sp_moves']) ?></span><b id="sp-avg">—</b><small id="sp-avg-n"></small></li>
-            <li class="tile"><span><?= $view->e($t['sp_week']) ?></span><b id="sp-near">—</b><small id="sp-near-n"></small></li>
-          </ul>
+          <div class="ch__plot" id="ch-plot"><svg id="ch-svg" aria-hidden="true"></svg><div class="ch__tip" id="ch-tip" hidden></div></div>
+          <div class="ch__foot"><span id="ch-min"></span><span id="ch-max"></span><span id="ch-tom"></span></div>
         </div>
-        <div class="ai__card ai__story"><ul id="ai-story"></ul></div>
-      </div>
-
-      <div class="ai__panel" role="tabpanel" id="ai-spread" aria-labelledby="ai-tab-spread" hidden>
-        <p class="ai__hint"><?= $view->e($t['sp_lead']) ?></p>
-        <div class="sp">
-          <div class="sp__axis" id="sp-axis"><div class="sp__track"></div></div>
-          <div class="sp__scale"><span id="sp-lo"></span><span id="sp-hi"></span></div>
+        <div class="tc tc--race">
+          <p class="tc__cap" id="race-cap"></p>
+          <ol class="race" id="race"></ol>
+          <a class="race__all" href="#banks"><?= $view->e($t['all_banks']) ?> →</a>
         </div>
       </div>
 
-      <div class="ai__panel" role="tabpanel" id="ai-trend" aria-labelledby="ai-tab-trend" hidden>
-        <p class="ai__hint"><?= $view->e($t['ai_trend_lead']) ?></p>
-        <div class="ai__card"><div class="tr" id="ai-trend-list"></div></div>
-      </div>
+      <div class="heat" id="heat"></div>
 
-      <div class="ai__panel" role="tabpanel" id="ai-rank" aria-labelledby="ai-tab-rank" hidden>
-        <p class="ai__hint"><?= $view->e($t['ai_rank_lead']) ?></p>
-        <div class="ai__card"><ol class="bars" id="ai-rank-list"></ol></div>
-      </div>
+      <div class="tc tc--ins"><p class="tc__cap">&gt;_ <?= $view->e($t['ai_t_sum']) ?></p><ul id="ai-story"></ul></div>
     </div>
   </section>
   <?php endif; ?>

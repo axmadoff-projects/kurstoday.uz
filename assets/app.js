@@ -274,6 +274,7 @@
     else withMode(lm, function () { var l = ranked(); renderList(l, stats(l)); });
     renderSpread(list, st);
     renderAI(list, st);
+    renderTerm(list, st);
     if (typeof drawMap === 'function' && M && M.map) drawMap();
   }
 
@@ -599,6 +600,114 @@
     plot.addEventListener('pointermove', at); plot.addEventListener('pointerdown', at); plot.addEventListener('pointerleave', off);
     $('ch-ccy').addEventListener('click', function (e) { var b = e.target.closest('[data-c]'); if (!b) return; CH.ccy = b.dataset.c; CH.pick = true; drawPulse(true); });
     var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { drawPulse(false); }, 150); });
+  })();
+
+  // ---------- market terminal (analytics v4) ----------
+  // Odometer: every digit is a column 0-9 that rolls to its value.
+  function odo(el, text) {
+    if (!el) return;
+    text = String(text);
+    if (el._t === text) return;
+    var old = el.querySelectorAll('.odo__c'), keep = old.length === text.length && el._t != null;
+    if (!keep) {
+      el.innerHTML = text.split('').map(function (ch) {
+        return /\d/.test(ch) ? '<span class="odo__c"><span class="odo__s">0<br>1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9</span></span>' : '<span class="odo__x">' + esc(ch) + '</span>';
+      }).join('');
+    }
+    var cols = el.querySelectorAll('.odo__c'), di = 0, n = cols.length;
+    var set = function () {
+      text.split('').forEach(function (ch) {
+        if (!/\d/.test(ch)) return;
+        var c = cols[di++]; if (!c) return;
+        c.firstChild.style.transitionDelay = (REDUCED ? 0 : (n - di) * 45) + 'ms';
+        c.firstChild.style.transform = 'translateY(' + (-ch * 10) + '%)';
+      });
+    };
+    if (!keep && AI.live && !REDUCED) requestAnimationFrame(function () { requestAnimationFrame(set); }); else set();
+    el._t = text;
+    el.setAttribute('aria-label', text);
+  }
+  var TM = { live: false };
+  function renderTerm(list, st) {
+    if (!$('race')) return;
+    var live = AI.live;
+    var ok = list.filter(function (b) { return keyOf(b) != null; }).sort(function (a, b) { return better(keyOf(a), keyOf(b)) || a.name.localeCompare(b.name); });
+    // KPIs
+    $('tk-best-cap').textContent = T.ai_k_best + ' · ' + S.ccy;
+    if (ok.length && live) { odo($('tk-best'), rate(st.best)); $('tk-best-n').textContent = ok[0].name + ' · ' + (S.mode === 'buy' ? T.ai_m_buy : T.ai_m_sell); }
+    var c = D.cbu[S.ccy], ser = cbuSeries(S.ccy);
+    if (c && live) {
+      odo($('tk-cbu'), rate(Math.round(c.r * 100) / 100));
+      var pv = ser.length > 1 ? ser[ser.length - 2] : null, dd = pv != null ? Math.round((c.r - pv) * 100) / 100 : 0;
+      $('tk-cbu-n').innerHTML = S.ccy + ' · <i class="' + (dd > 0 ? 'up' : dd < 0 ? 'down' : '') + '">' + (dd > 0 ? '▲ ' : dd < 0 ? '▼ ' : '') + sgn(dd, 2) + '</i> ' + esc(T.tk_day);
+    }
+    if (st.best != null && live) {
+      var gap = Math.abs(st.worst - st.best);
+      odo($('tk-gap'), rate(gap));
+      $('tk-gap-n').textContent = tr(T.sp_per, { a: fmt(1000, 0) + ' ' + S.ccy, x: money(gap * 1000, 'UZS') });
+    }
+    var mv = dayMoves();
+    $('tk-mv').innerHTML = mv ? '<i class="up">▲</i>' + mv.up + ' <i class="down">▼</i>' + mv.down : '—';
+    $('tk-mv-n').textContent = tr(T.sp_moves_n, { kind: S.mode === 'buy' ? T.ai_k_sell : T.ai_k_buy });
+    // Bank race: top 8, rows keyed by bank and moved into place, so a buy/sell switch reshuffles them visibly.
+    $('race-cap').textContent = tr(S.mode === 'buy' ? T.race_buy : T.race_sell, { ccy: S.ccy });
+    var box = $('race'), top = ok.slice(0, 8), rows = box._rows || (box._rows = {}), keep = {};
+    var range = ok.length ? Math.abs(keyOf(ok[ok.length - 1]) - keyOf(ok[0])) || 1 : 1;
+    top.forEach(function (b, i) {
+      var el = rows[b.slug];
+      if (!el) {
+        el = rows[b.slug] = document.createElement('li');
+        el.innerHTML = '<em></em><span class="race__n"></span><span class="race__b"><i></i></span><b class="race__r"></b><small class="race__d"></small>';
+        el.style.transform = 'translateY(' + (top.length * 100) + '%)'; el.style.opacity = 0;
+        box.appendChild(el);
+      }
+      keep[b.slug] = 1;
+      var d = Math.abs(keyOf(b) - keyOf(ok[0]));
+      el.className = 'race__row' + (d === 0 ? ' is-best' : '');
+      el.querySelector('em').textContent = i + 1;
+      el.querySelector('.race__n').textContent = b.name;
+      el.querySelector('.race__r').textContent = rate(keyOf(b));
+      el.querySelector('.race__d').textContent = d === 0 ? '★' : (S.mode === 'buy' ? '+' : '−') + rate(d);
+      var w = live ? Math.max(8, 100 - d / range * 85) : 0;
+      el.querySelector('.race__b i').style.width = w + '%';
+      el.style.transitionDelay = (REDUCED ? 0 : i * 40) + 'ms';
+      requestAnimationFrame(function () { el.style.transform = 'translateY(' + (i * 100) + '%)'; el.style.opacity = live ? 1 : 0; });
+    });
+    Object.keys(rows).forEach(function (k) { if (!keep[k]) { var r = rows[k]; r.style.opacity = 0; r.style.transform = 'translateY(' + (top.length * 100) + '%)'; delete rows[k]; setTimeout(function () { r.remove(); }, 600); } });
+    box.style.height = 'calc(var(--rh) * ' + top.length + ')';
+    // Heat map: CBU change over 7 days, per currency.
+    var heat = $('heat');
+    if (heat) {
+      var codes = ['USD', 'EUR', 'RUB', 'GBP', 'KZT', 'CNY'].filter(function (x) { return cbuSeries(x).length > 5 && D.cbu[x]; });
+      var data = codes.map(function (x) { var sr = cbuSeries(x); return { c: x, sr: sr, p: pct(sr[sr.length - 1], sr[Math.max(0, sr.length - 6)]) }; });
+      var mx = Math.max.apply(null, data.map(function (r) { return Math.abs(r.p); }).concat([0.2]));
+      var FL = { USD: 'us', EUR: 'eu', RUB: 'ru', GBP: 'gb', KZT: 'kz', CNY: 'cn' };
+      var key = JSON.stringify(data.map(function (r) { return [r.c, r.p.toFixed(3), S.ccy]; })) + live;
+      if (heat._k !== key) {
+        heat._k = key;
+        heat.innerHTML = data.map(function (r, i) {
+          var lo = Math.min.apply(null, r.sr), hi = Math.max.apply(null, r.sr), sp = hi - lo || 1;
+          var pts = r.sr.map(function (v, k) { return (k / (r.sr.length - 1) * 100).toFixed(1) + ',' + (30 - (v - lo) / sp * 26).toFixed(1); }).join(' ');
+          var a = Math.min(1, Math.abs(r.p) / mx);
+          return '<button type="button" class="heat__c ' + (r.p > 0 ? 'is-up' : r.p < 0 ? 'is-down' : '') + (r.c === S.ccy ? ' is-on' : '') + '" data-c="' + r.c + '" style="--a:' + a.toFixed(2) + ';--d:' + i * 70 + 'ms">' +
+            '<span class="heat__t"><img class="flag" src="/assets/flags/' + FL[r.c] + '.svg" alt="">' + r.c + '<small>' + esc(T.ai_7d) + '</small></span>' +
+            '<b>' + sgn(r.p, 2) + '%</b><small class="heat__v">' + rate(Math.round(D.cbu[r.c].r * 100) / 100) + '</small>' +
+            '<svg viewBox="0 0 100 32" preserveAspectRatio="none"><polyline points="' + pts + '"/></svg></button>';
+        }).join('');
+        if (live) { heat.classList.remove('go'); void heat.offsetWidth; heat.classList.add('go'); }
+      }
+    }
+  }
+  (function termInit() {
+    var sec = document.querySelector('.mkt'); if (!sec) return;
+    var go = function () { AI.live = true; sec.classList.add('is-live'); render(); typeStory(); drawPulse(true); };
+    if ('IntersectionObserver' in window && !REDUCED) {
+      var io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { io.disconnect(); go(); } }, { threshold: .15 });
+      io.observe(sec);
+    } else setTimeout(go, 0);
+    var heat = $('heat');
+    if (heat) heat.addEventListener('click', function (e) { var b = e.target.closest('[data-c]'); if (!b) return; CH.ccy = b.dataset.c; CH.pick = true; drawPulse(true); heat.querySelectorAll('.heat__c').forEach(function (x) { x.classList.toggle('is-on', x === b); }); });
+    $('race').addEventListener('click', function () {});
   })();
   function renderAI(list, st) {
     if (!$('ai-story')) return;
