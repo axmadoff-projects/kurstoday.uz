@@ -49,6 +49,19 @@ final class Forecast
         return $out;
     }
 
+    /** Where the page might load the opening rate from (script files and URLs mentioning rates), diagnostics only. */
+    public static function hints(string $html): array
+    {
+        preg_match_all('#(?:src|href|url|fetch|get|post)\s*[=(:]\s*["\']([^"\'\s<>]{4,160})["\']#i', $html, $m);
+        $out = [];
+        foreach (array_unique($m[1]) as $u) {
+            if (preg_match('/\.(css|png|jpe?g|svg|ico|woff2?)(\?|$)/i', $u) || !preg_match('/\.js|api|ajax|json|kurs|rate|auction|currency|valyut/i', $u)) continue;
+            $out[] = mb_substr((string) preg_replace('/[^\w\/.:?=&%-]/', '', $u), 0, 120);
+            if (count($out) >= 12) break;
+        }
+        return $out;
+    }
+
     private static function text(string $html): string
     {
         $html = (string) preg_replace('#<(script|style)\b.*?</\1>#is', ' ', $html);
@@ -101,6 +114,7 @@ final class Forecast
                 $st['diag']['open_snip'] = self::openSnippet($html);
                 $st['diag']['open_at'] = $local->format(DATE_ATOM);
                 $st['diag']['open_err'] = $v === null ? 'not found' : '';
+                if ($v === null) $st['diag']['open_urls'] = self::hints($html);
                 // The page may still show yesterday's value right after 10:00: take an unchanged value only from 11:30.
                 $prev = isset($st['prev_open']) ? (float) $st['prev_open'] : null;
                 $fresh = $v !== null && ($prev === null || abs($v - $prev) >= 0.005 || $hm >= '11:30');
