@@ -24,7 +24,7 @@ return [
         'mp_med'      => 'Banklar medianasi',
         'mp_band'     => 'Bozor oralig‘i',
         'mp_cbu'      => 'MB kursi',
-        'mp_k_move'   => 'Eng yaxshi kurs dinamikasi',
+        'mp_k_move'   => 'Kurs dinamikasi',
         'mp_k_move_n' => '{a} → {b}',
         'mp_k_peak'   => 'Davrning eng yaxshi narxi',
         'mp_k_peak_n' => '{t} · {bank}',
