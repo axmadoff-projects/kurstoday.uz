@@ -415,32 +415,29 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
       </div>
 
       <div class="ai__panel" role="tabpanel" id="ai-sum" aria-labelledby="ai-tab-sum">
-        <div class="ai__sum">
-          <div class="ai__card ai__story"><ul id="ai-story"></ul></div>
-          <div class="ai__card ai__gauge">
-            <p class="ai__cap"><?= $view->e($t['ai_gauge']) ?></p>
-            <svg viewBox="0 0 200 120" aria-hidden="true">
-              <defs><linearGradient id="ai-g" x1="0" x2="1"><stop offset="0" stop-color="#9db7ff"/><stop offset="1" stop-color="#1652f0"/></linearGradient></defs>
-              <path d="M20 105A80 80 0 0 1 180 105" fill="none" stroke="#edf1f8" stroke-width="12" stroke-linecap="round"/>
-              <path id="ai-arc" d="M20 105A80 80 0 0 1 180 105" fill="none" stroke="url(#ai-g)" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>
-              <g id="ai-needle" style="transform: rotate(-90deg)"><line x1="100" y1="105" x2="100" y2="40" stroke="#0e1a33" stroke-width="3" stroke-linecap="round"/><circle cx="100" cy="105" r="7" fill="#0e1a33"/><circle cx="100" cy="105" r="3" fill="#fff"/></g>
-            </svg>
-            <p class="ai__gv"><b id="ai-gv">—</b><span id="ai-gt"></span></p>
-            <p class="ai__gs"><span id="ai-gmin"></span><span id="ai-gmax"></span></p>
+        <div class="pulse">
+          <div class="ai__card ch" id="ch">
+            <div class="ch__head">
+              <div>
+                <p class="ai__cap"><?= $view->e($t['ai_ch_cap']) ?></p>
+                <p class="ch__now"><b id="ch-now">—</b><span id="ch-d"></span></p>
+              </div>
+              <div class="ch__ccy" id="ch-ccy" role="radiogroup" aria-label="<?= $view->e($t['ai_ch_cap']) ?>"></div>
+            </div>
+            <div class="ch__plot" id="ch-plot">
+              <svg id="ch-svg" aria-hidden="true"></svg>
+              <div class="ch__tip" id="ch-tip" hidden></div>
+            </div>
+            <div class="ch__foot"><span id="ch-min"></span><span id="ch-max"></span><span id="ch-tom"></span></div>
           </div>
-          <div class="ai__card ai__next" id="ai-next" hidden>
-            <p class="ai__cap" id="ai-next-cap"></p>
-            <p class="ai__nx"><b id="ai-next-r"></b><span id="ai-next-d"></span></p>
-            <p class="ai__nx-t" id="ai-next-t"></p>
-            <p class="ai__nx-adv" id="ai-next-adv"></p>
-            <p class="ai__nx-note"><?= $view->e($t['ai_next_note']) ?></p>
-          </div>
+          <ul class="tiles">
+            <li class="tile tile--hero"><span id="k-best-cap"><?= $view->e($t['ai_k_best']) ?></span><b id="k-best">—</b><small id="k-best-n"></small></li>
+            <li class="tile"><span><?= $view->e($t['sp_gap']) ?></span><b id="sp-gap">—</b><small id="sp-gap-n"></small></li>
+            <li class="tile"><span><?= $view->e($t['sp_moves']) ?></span><b id="sp-avg">—</b><small id="sp-avg-n"></small></li>
+            <li class="tile"><span><?= $view->e($t['sp_week']) ?></span><b id="sp-near">—</b><small id="sp-near-n"></small></li>
+          </ul>
         </div>
-        <ul class="sp__kpi">
-          <li><span><?= $view->e($t['sp_gap']) ?></span><b id="sp-gap">—</b><small id="sp-gap-n"></small></li>
-          <li><span><?= $view->e($t['sp_moves']) ?></span><b id="sp-avg">—</b><small id="sp-avg-n"></small></li>
-          <li><span><?= $view->e($t['sp_week']) ?></span><b id="sp-near">—</b><small id="sp-near-n"></small></li>
-        </ul>
+        <div class="ai__card ai__story"><ul id="ai-story"></ul></div>
       </div>
 
       <div class="ai__panel" role="tabpanel" id="ai-spread" aria-labelledby="ai-tab-spread" hidden>

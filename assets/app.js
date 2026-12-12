@@ -429,21 +429,11 @@
     var k = S.mode === 'buy' ? 'sell' : 'buy', up = (m[k + '_up'] || []).length, down = (m[k + '_down'] || []).length;
     return { up: up, down: down, n: up + down };
   }
-  // Tomorrow's CBU rate card (shown instead of the 30-day gauge once the CBU has published it).
+  // Tomorrow's CBU rate (shown on the chart once the CBU has published it): {d, r, date} or null.
   function drawNext() {
-    var card = $('ai-next'); if (!card) return null;
     var nx = D.cbuNext && (D.cbuNext[S.ccy] || null);
-    card.hidden = !nx; $('ai-next').previousElementSibling.hidden = !!nx;
     if (!nx) return null;
-    var dt = new Date(nx.date + 'T00:00:00'), dd = Math.round(nx.d * 100) / 100;
-    $('ai-next-cap').textContent = tr(T.ai_next_cap, { date: dt.getDate() + ' ' + (D.months[dt.getMonth()] || '') });
-    $('ai-next-r').textContent = rate(Math.round(nx.r * 100) / 100);
-    var dEl = $('ai-next-d'); dEl.textContent = (dd > 0 ? '▲ ' : dd < 0 ? '▼ ' : '') + sgn(dd, 2) + ' ' + T.sum; dEl.className = dd > 0 ? 'up' : dd < 0 ? 'down' : '';
-    var today = D.cbu[S.ccy] && D.cbu[S.ccy].r;
-    $('ai-next-t').textContent = today ? tr(T.ai_next_today, { r: rate(Math.round(today * 100) / 100) }) : '';
-    var flat = Math.abs(dd) < Math.max(0.5, nx.r * 0.0005);
-    $('ai-next-adv').textContent = tr(flat ? T.ai_adv_flat : T['ai_adv_' + (dd > 0 ? 'up' : 'down') + '_' + S.mode], { ccy: S.ccy });
-    return { d: dd, r: nx.r };
+    return { d: Math.round(nx.d * 100) / 100, r: nx.r, date: nx.date };
   }
   var spAx = $('sp-axis');
   // Dots start on the CBU line and fly to their places when the block scrolls into view.
@@ -518,6 +508,98 @@
       if (k < 1) requestAnimationFrame(step);
     })(performance.now());
   }
+
+  // ---------- CBU 30-day chart (summary tab) ----------
+  var CH = { ccy: null, pick: false };
+  function chCodes() { return ['USD', 'EUR', 'RUB', 'KZT', 'GBP', 'CNY'].filter(function (c) { return cbuSeries(c).length > 5; }); }
+  function chPoints(code) {
+    var out = []; (H.dates || []).forEach(function (d, i) { var v = (H[code] || [])[i]; if (v != null) out.push({ d: d, v: v }); });
+    return out;
+  }
+  function dShort(iso) { var d = new Date(iso + 'T00:00:00'); return d.getDate() + ' ' + ((D.months || [])[d.getMonth()] || '').slice(0, 3); }
+  function drawPulse(anim) {
+    var plot = $('ch-plot'), svg = $('ch-svg'); if (!plot || !svg) return;
+    var codes = chCodes();
+    if (!CH.pick || codes.indexOf(CH.ccy) < 0) CH.ccy = codes.indexOf(S.ccy) >= 0 ? S.ccy : codes[0];
+    var box = $('ch-ccy');
+    box.innerHTML = codes.slice(0, 5).map(function (c) { return '<button type="button" role="radio" aria-checked="' + (c === CH.ccy) + '" data-c="' + c + '">' + c + '</button>'; }).join('');
+    var pts = chPoints(CH.ccy); if (pts.length < 2) return;
+    var nxR = D.cbuNext && D.cbuNext[CH.ccy];
+    var all = pts.concat(nxR ? [{ d: nxR.date, v: nxR.r, next: true }] : []);
+    var W = plot.clientWidth || 600, Hh = plot.clientHeight || 220, pl = 4, pr = 54, pt = 14, pb = 26;
+    // Rebuild only when something visible changed; re-renders elsewhere on the page must not restart the animation.
+    var key = [CH.ccy, W, Hh, pts.length, pts[pts.length - 1].v, nxR ? nxR.r : ''].join('|');
+    if (key === CH.key && !anim) return;
+    CH.key = key;
+    var vs = all.map(function (p) { return p.v; }), lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs);
+    var pad = (hi - lo) * 0.15 || hi * 0.002; lo -= pad; hi += pad;
+    var X = function (i) { return pl + i / (all.length - 1) * (W - pl - pr); };
+    var Y = function (v) { return pt + (1 - (v - lo) / (hi - lo)) * (Hh - pt - pb); };
+    var line = pts.map(function (p, i) { return (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(p.v).toFixed(1); }).join(' ');
+    var area = line + ' L' + X(pts.length - 1).toFixed(1) + ' ' + (Hh - pb) + ' L' + X(0).toFixed(1) + ' ' + (Hh - pb) + ' Z';
+    var last = pts.length - 1, iMin = 0, iMax = 0;
+    pts.forEach(function (p, i) { if (p.v < pts[iMin].v) iMin = i; if (p.v > pts[iMax].v) iMax = i; });
+    var grid = '';
+    for (var g = 0; g < 4; g++) {
+      var gv = lo + (hi - lo) * (g + .5) / 4, gy = Y(gv).toFixed(1);
+      grid += '<line class="ch__g" x1="' + pl + '" x2="' + (W - pr + 6) + '" y1="' + gy + '" y2="' + gy + '"/><text class="ch__gl" x="' + (W - pr + 10) + '" y="' + gy + '" dy="4">' + fmt(gv, gv > 1000 ? 0 : 2) + '</text>';
+    }
+    var ticks = '';
+    [0, Math.round(last / 2), last].forEach(function (i, k) { ticks += '<text class="ch__xl" x="' + X(i).toFixed(1) + '" y="' + (Hh - 6) + '" text-anchor="' + (k === 0 ? 'start' : k === 2 ? 'end' : 'middle') + '">' + dShort(pts[i].d) + '</text>'; });
+    var nxs = '';
+    if (nxR) {
+      var ax = X(all.length - 1).toFixed(1), ay = Y(nxR.r).toFixed(1);
+      nxs = '<path class="ch__nx" d="M' + X(last).toFixed(1) + ' ' + Y(pts[last].v).toFixed(1) + ' L' + ax + ' ' + ay + '"/><circle class="ch__nxd" cx="' + ax + '" cy="' + ay + '" r="4.5"/>';
+    }
+    var mk = function (i, cls) { return '<circle class="ch__mk ' + cls + '" cx="' + X(i).toFixed(1) + '" cy="' + Y(pts[i].v).toFixed(1) + '" r="3"/>'; };
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + Hh);
+    svg.innerHTML = '<defs><linearGradient id="ch-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#1652f0" stop-opacity=".16"/><stop offset="1" stop-color="#1652f0" stop-opacity="0"/></linearGradient></defs>' +
+      grid + ticks + '<path class="ch__a" d="' + area + '"/><path class="ch__l" d="' + line + '" pathLength="1"/>' + nxs + mk(iMin, 'is-min') + mk(iMax, 'is-max') +
+      '<circle class="ch__pulse" cx="' + X(last).toFixed(1) + '" cy="' + Y(pts[last].v).toFixed(1) + '" r="5"/><circle class="ch__dot" cx="' + X(last).toFixed(1) + '" cy="' + Y(pts[last].v).toFixed(1) + '" r="4.5"/>' +
+      '<g class="ch__x" style="display:none"><line y1="' + pt + '" y2="' + (Hh - pb) + '"/><circle r="5"/></g>';
+    if (anim && !REDUCED) { var cl = $('ch'); cl.classList.remove('is-in'); void cl.offsetWidth; cl.classList.add('is-in'); }
+    // Header: today's rate and its change since the day before.
+    var now = pts[last].v, prev = pts[last - 1].v, dd = Math.round((now - prev) * 100) / 100;
+    rollTo($('ch-now'), now, 2);
+    var dEl = $('ch-d'); dEl.textContent = (dd > 0 ? '▲ ' : dd < 0 ? '▼ ' : '') + sgn(dd, 2); dEl.className = dd > 0 ? 'up' : dd < 0 ? 'down' : '';
+    $('ch-min').innerHTML = esc(T.ai_ch_min) + ' <b>' + rate(Math.round(pts[iMin].v * 100) / 100) + '</b> · ' + dShort(pts[iMin].d);
+    $('ch-max').innerHTML = esc(T.ai_ch_max) + ' <b>' + rate(Math.round(pts[iMax].v * 100) / 100) + '</b> · ' + dShort(pts[iMax].d);
+    var nd = nxR ? Math.round((nxR.r - now) * 100) / 100 : 0;
+    $('ch-tom').innerHTML = nxR ? esc(T.ai_ch_tom) + ' <b class="' + (nd > 0 ? 'up' : nd < 0 ? 'down' : '') + '">' + rate(Math.round(nxR.r * 100) / 100) + ' (' + sgn(nd, 2) + ')</b>' : '';
+    CH.geo = { all: all, X: X, Y: Y, W: W, pt: pt, pb: pb, Hh: Hh };
+  }
+  // Number rolls from its previous value to the new one.
+  function rollTo(el, v, dec) {
+    if (!el) return;
+    var from = el._v != null ? el._v : v * 0.985; el._v = v;
+    if (REDUCED || !AI.live) { el.textContent = rate(Math.round(v * 100) / 100); return; }
+    var t0 = null;
+    (function step(t) {
+      t0 = t0 || t; var k = Math.min(1, (t - t0) / 900), e = 1 - Math.pow(1 - k, 3), x = from + (v - from) * e;
+      el.textContent = fmt(x, k < 1 ? dec : (Math.round(v * 100) % 100 ? dec : 0));
+      if (k < 1) requestAnimationFrame(step);
+    })(performance.now());
+  }
+  (function chartEvents() {
+    var plot = $('ch-plot'); if (!plot) return;
+    var tip = $('ch-tip');
+    function at(e) {
+      var g = CH.geo; if (!g) return;
+      var r = plot.getBoundingClientRect(), x = (e.touches ? e.touches[0].clientX : e.clientX) - r.left;
+      var i = Math.round((x - g.X(0)) / (g.X(1) - g.X(0))); i = Math.max(0, Math.min(g.all.length - 1, i));
+      var p = g.all[i], cx = g.X(i), cy = g.Y(p.v), xg = $('ch-svg').querySelector('.ch__x');
+      xg.style.display = ''; xg.querySelector('line').setAttribute('x1', cx); xg.querySelector('line').setAttribute('x2', cx);
+      xg.querySelector('circle').setAttribute('cx', cx); xg.querySelector('circle').setAttribute('cy', cy);
+      var prev = g.all[i - 1], d = prev ? Math.round((p.v - prev.v) * 100) / 100 : null;
+      tip.innerHTML = '<small>' + esc(p.next ? T.ai_ch_tom : dShort(p.d)) + '</small><b>' + rate(Math.round(p.v * 100) / 100) + '</b>' + (d != null ? '<i class="' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + sgn(d, 2) + '</i>' : '');
+      tip.hidden = false;
+      var tw = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(r.width - tw, cx - tw / 2)) + 'px'; tip.style.top = Math.max(0, cy - 62) + 'px';
+    }
+    function off() { tip.hidden = true; var xg = $('ch-svg').querySelector('.ch__x'); if (xg) xg.style.display = 'none'; }
+    plot.addEventListener('pointermove', at); plot.addEventListener('pointerdown', at); plot.addEventListener('pointerleave', off);
+    $('ch-ccy').addEventListener('click', function (e) { var b = e.target.closest('[data-c]'); if (!b) return; CH.ccy = b.dataset.c; CH.pick = true; drawPulse(true); });
+    var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { drawPulse(false); }, 150); });
+  })();
   function renderAI(list, st) {
     if (!$('ai-story')) return;
     var cbu = D.cbu[S.ccy] && D.cbu[S.ccy].r;
@@ -554,6 +636,11 @@
     var key = JSON.stringify(lines);
     if (key !== AI.key) { AI.key = key; AI.lines = lines; if (AI.live) typeStory(); }
     drawGauge();
+    drawPulse(false);
+    if ($('k-best')) {
+      $('k-best-cap').textContent = T.ai_k_best + ' · ' + S.ccy;
+      if (ok.length) { rollTo($('k-best'), st.best, 2); $('k-best-n').textContent = ok[0].name + ' · ' + (S.mode === 'buy' ? T.ai_m_buy : T.ai_m_sell); }
+    }
     // Trends of the CBU rate.
     var tl = $('ai-trend-list');
     if (tl) {
@@ -625,13 +712,13 @@
       var panel = $('ai-' + AI.tab);
       panel.querySelectorAll('.bars, .tr').forEach(function (el) { el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); if (el.classList.contains('bars')) countBars(el); });
       if (AI.tab === 'spread' && spAx && !spAx._live) { spAx._live = true; render(); }
-      if (AI.tab === 'sum') { drawGauge(); typeStory(); }
+      if (AI.tab === 'sum') { drawPulse(true); typeStory(); }
     });
     window.addEventListener('resize', moveInk);
     setTimeout(moveInk, 50);
     var aiSec = $('spread');
     var go = function () {
-      AI.live = true; $('spread').classList.add('is-live'); moveInk(); typeStory(); drawGauge();
+      AI.live = true; $('spread').classList.add('is-live'); moveInk(); typeStory(); drawGauge(); drawPulse(true);
       document.querySelectorAll('.ai .bars, .ai .tr').forEach(function (el) { el.classList.add('go'); if (el.classList.contains('bars')) countBars(el); });
     };
     if ('IntersectionObserver' in window && !REDUCED) {
