@@ -25,4 +25,10 @@ echo json_encode([
     'errors'         => count($r['errors'] ?? []),
     'sites_ok'       => count(array_filter((array) ($r['sites'] ?? []), fn($s) => is_array($s) && ($s['ok'] ?? false))),
     'sites_total'    => count((array) ($r['sites'] ?? [])),
+    // own forecast of tomorrow's CBU rate (numbers only)
+    'forecast'       => (function () use ($store) {
+        $f = $store->load('forecast') ?? [];
+        return ['day' => $f['day'] ?? null, 'pred' => $f['pred'] ?? null, 'src' => $f['src'] ?? null, 'open' => $f['open'] ?? null, 'wavg' => $f['wavg'] ?? null,
+            'bias' => $f['bias'] ?? null, 'days' => count($f['hist'] ?? []), 'diag' => $f['diag'] ?? []];
+    })(),
 ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);

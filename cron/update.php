@@ -253,6 +253,10 @@ try {
     if ($changed) {
         echo "[$now] channel: USD changed in $changed banks, alert posted\n";
     }
+    // the forecast goes right after the day's first alert (user's rule)
+    if ($p = Channel::fromConfig($config)->runForecast()) {
+        echo "[$now] channel: forecast posted ($p)\n";
+    }
 } catch (Throwable $e) {
     fwrite(STDERR, "[$now] channel: " . $e->getMessage() . "\n");
 }

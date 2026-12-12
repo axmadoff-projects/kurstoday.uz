@@ -49,11 +49,26 @@ if ($next && ($next['USD']['date'] ?? '') > $today) {
     }
 }
 
+// Own forecast from the currency exchange (morning opening auction, then the session's weighted average).
+require_once __DIR__ . '/../app/Forecast.php';
+try {
+    $usd = $data['cbu']['USD'] ?? null;
+    $fc = Forecast::run($store, fn(string $u) => Http::get($u, $config), $usd ? $usd['rate'] / max(1, $usd['nominal'] ?? 1) : null);
+    if (!empty($fc['pred'])) {
+        echo date('c'), " forecast: ", $fc['pred'], " (", $fc['src'] ?? '', ")\n";
+    }
+} catch (Throwable $e) {
+    echo date('c'), " forecast: ", $e->getMessage(), "\n";
+}
+
 // Post once per date (Channel keeps next_sent); still under the lock so the full update cannot post it too.
 {
     try {
         if ($d = Channel::fromConfig($config)->runCbuNext()) {
             echo date('c'), " cbu-next: posted $d\n";
+        }
+        if ($p = Channel::fromConfig($config)->runForecast()) {
+            echo date('c'), " forecast: posted $p\n";
         }
     } catch (Throwable $e) {
         echo date('c'), " cbu-next post: ", $e->getMessage(), "\n";

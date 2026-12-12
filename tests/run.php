@@ -147,5 +147,27 @@ check(Channel::alertStart(['on' => true, 'schedule' => [['time' => '13:00', 'kin
     && Channel::alertStart(['on' => true, 'schedule' => [['time' => '08:30', 'kind' => 'top', 'ccy' => 'USD'], ['time' => '09:00', 'kind' => 'series', 'ccy' => 'USD']]]) === '09:00'
     && Channel::alertStart(['on' => false, 'schedule' => []]) === '10:00', 'alerts start at the first morning dollar post, else 10:00');
 
+require_once __DIR__ . '/../app/Forecast.php';
+$mk = '<div class="rate">Курс аукциона открытия на УзРВБ: <span>1 USD = </span><b>12 184,50</b> UZS <i>(▲)</i></div>';
+check(Forecast::parseOpen($mk) === 12184.5 && Forecast::parseOpen('<div>Курс аукциона открытия на УзРВБ: 1 USD = UZS (▲▼)</div>') === null, 'forecast: opening auction rate parsed, empty value ignored');
+$ar = '<table><tr><th>Дата торгов</th><th>Наименование валюты</th><th>Средневзвешенный курс</th><th>Объём</th></tr>'
+    . '<tr><td>11.12.2026</td><td>USD</td><td>12172.12</td><td>270920000.00</td></tr><tr><td>11.12.2026</td><td>EUR</td><td>14100.00</td><td>1.00</td></tr>'
+    . '<tr><td>10.12.2026</td><td>USD</td><td>12147.71</td><td>223700000.00</td></tr></table>';
+check(Forecast::parseArchive($ar) === ['2026-12-11' => 12172.12, '2026-12-10' => 12147.71], 'forecast: exchange archive, USD rows only');
+check(Forecast::bias([['open' => 1, 'wavg' => 3], ['open' => 1, 'wavg' => 5]]) === 0.0
+    && Forecast::bias([['open' => 10, 'wavg' => 12], ['open' => 10, 'wavg' => 15], ['open' => 10, 'wavg' => 11]]) === 2.0, 'forecast: correction is the median, after 3 days');
+$fdir = sys_get_temp_dir() . '/kt-fc-' . getmypid(); @mkdir($fdir);
+$fs = new Store($fdir);
+$fs->save(['day' => '2026-12-10', 'hist' => [['day' => '2026-12-07', 'open' => 100.0, 'wavg' => 101.0], ['day' => '2026-12-08', 'open' => 100.0, 'wavg' => 102.0], ['day' => '2026-12-09', 'open' => 100.0, 'wavg' => 103.0]], 'diag' => [], 'open' => ['v' => 12180.0, 'at' => '10:05']], 'forecast');
+$at = fn(string $hm) => (new DateTimeImmutable('2026-12-11 ' . $hm, new DateTimeZone('Asia/Tashkent')))->getTimestamp();
+$fetch = fn(string $u) => $u === Forecast::MARKET ? str_replace('12 184,50', '12 180,00', $mk) : $ar;
+$st = Forecast::run($fs, $fetch, 12147.71, $at('10:10'));
+check(empty($st['open']) && empty($st['pred']), 'forecast: yesterday\'s unchanged opening value is not taken right after 10:00');
+$st = Forecast::run($fs, fn(string $u) => $u === Forecast::MARKET ? $mk : '<p>none</p>', 12147.71, $at('10:15'));
+check(($st['open']['v'] ?? null) === 12184.5 && $st['pred'] === 12186.5 && $st['src'] === 'open', 'forecast: opening rate + learned correction');
+$st = Forecast::run($fs, $fetch, 12147.71, $at('15:00'));
+check($st['pred'] === 12172.12 && $st['src'] === 'wavg' && count($st['hist']) === 4, 'forecast: the session\'s weighted average replaces it and is remembered');
+array_map('unlink', glob($fdir . '/*')); @rmdir($fdir);
+
 echo $fail ? "\n$fail failed\n" : "\nall passed\n";
 exit($fail ? 1 : 0);

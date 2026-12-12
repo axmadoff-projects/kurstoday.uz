@@ -43,7 +43,7 @@ final class Channel
 
     public function settings(): array
     {
-        $s = ($this->store->load('channel') ?? []) + ['chat' => '', 'lang' => 'ru', 'on' => false, 'schedule' => [], 'sent' => [], 'last' => null, 'alert_on' => true, 'alert_min' => 5, 'next_on' => true, 'next_sent' => '', 'next_sig' => '', 'next_upd' => 0];
+        $s = ($this->store->load('channel') ?? []) + ['chat' => '', 'lang' => 'ru', 'on' => false, 'schedule' => [], 'sent' => [], 'last' => null, 'alert_on' => true, 'alert_min' => 5, 'next_on' => true, 'next_sent' => '', 'next_sig' => '', 'next_upd' => 0, 'fc_on' => true, 'fc_after' => '13:00', 'fc_sent' => ''];
         // One channel per language; older settings had a single channel with one language.
         $s['chats'] = ($s['chats'] ?? []) + ['uz' => '', 'ru' => ''];
         if ($s['chat'] !== '' && $s['chats']['uz'] === '' && $s['chats']['ru'] === '') {
@@ -726,6 +726,79 @@ final class Channel
         $this->save($s);
         $this->sup->log('info', 'Канал: ' . ($first ? 'опубликован' : 'обновлён') . ' курс ЦБ на ' . $date);
         return $date;
+    }
+
+    // ---------- own forecast of tomorrow's CBU rate ----------
+
+    /** Forecast post text; '' when there is no forecast for today. $st = storage/forecast.json. */
+    public function forecastText(string $lang, ?array $st = null): string
+    {
+        $st ??= $this->store->load('forecast') ?? [];
+        if (empty($st['pred'])) return '';
+        $v = $this->view($lang);
+        $t = $v->cbu()['USD'] ?? null;
+        if (!$t) return '';
+        $ru = $lang === 'ru';
+        $h = fn($x) => htmlspecialchars((string) $x, ENT_NOQUOTES);
+        $today = $t['rate'] / max(1, $t['nominal']);
+        $pred = (float) $st['pred'];
+        $d = round($pred - $today, 2);
+        $dt = (new DateTimeImmutable(($st['day'] ?: 'today') . ' 12:00', new DateTimeZone('Asia/Tashkent')))->modify('+1 day');
+        $months = self::L($lang)['months'];
+        $date = $dt->format('j') . ($ru ? ' ' : '-') . $months[(int) $dt->format('n') - 1];
+        $abs = self::rate(abs(round($d)));
+        $exact = ($st['src'] ?? '') === 'wavg';
+        $out = '🔮 <b>' . ($ru ? 'Прогноз курса ЦБ на завтра, ' . $date : 'Ertangi MB kursi prognozi, ' . $date) . "</b>\n\n"
+            . '🇺🇸 ' . ($ru ? 'Доллар' : 'Dollar') . ': <b>≈ ' . self::rate(round($pred, 2)) . '</b> ' . (self::arrow($d) ?: ($ru ? 'без изменений' : 'özgarişsiz'))
+            . ' (' . ($ru ? 'сегодня ' : 'bugun ') . self::rate(round($today, 2)) . ")\n\n"
+            . (abs($d) < 1
+                ? ($ru ? '➖ Курс доллара, по прогнозу, почти не изменится.' : '➖ Prognozga köra, dollar kursi deyarli özgarmaydi.')
+                : ($d > 0
+                    ? ($ru ? '⬆️ <b>Ожидается повышение курса доллара примерно на +' . $abs . ' сум.</b> Банки обычно поднимают курсы следом: купить выгоднее сегодня.'
+                           : '⬆️ <b>Dollar kursi taxminan +' . $abs . ' sömga oşişi kutilmoqda.</b> Banklar odatda kurslarni oşiradi: bugun sotib olgan ma’qul.')
+                    : ($ru ? '⬇️ <b>Ожидается снижение курса доллара примерно на −' . $abs . ' сум.</b> Банки обычно снижают курсы следом: продать выгоднее сегодня.'
+                           : '⬇️ <b>Dollar kursi taxminan −' . $abs . ' sömga pasayişi kutilmoqda.</b> Banklar odatda kurslarni pasaytiradi: bugun sotgan ma’qul.')))
+            . "\n\nℹ️ " . ($exact
+                ? ($ru ? 'Расчёт kurstoday.uz по итогам сегодняшних торгов на валютной бирже: от них ЦБ считает официальный курс.' : 'kurstoday.uz hisobi bugungi valyuta birjasi savdolari yakuniga asoslangan: MB rasmiy kursni şular asosida hisoblaydi.')
+                : ($ru ? 'Прогноз kurstoday.uz по утренним торгам на валютной бирже.' : 'kurstoday.uz prognozi valyuta birjasidagi ertalabki savdolar asosida.'))
+            . ' ' . ($ru ? 'Официальный курс ЦБ пришлём, как только он выйдет.' : 'Rasmiy MB kursini çiqişi bilan yuboramiz.')
+            . "\n\n📊 <a href=\"" . $this->site($lang, 'usd/') . '">' . $h($ru ? 'Курсы всех банков сейчас' : 'Barça banklar kurslari hozir') . "</a>\n" . $this->subLine($lang);
+        return $out;
+    }
+
+    /**
+     * Posts the forecast once a day: right after the day's first "dollar rate changed" alert (user's rule),
+     * or from fc_after (13:00) if there was no alert. Skipped once the CBU has published tomorrow's rate.
+     */
+    public function runForecast(?int $now = null): ?float
+    {
+        $s = $this->settings();
+        if (empty($s['fc_on']) || !array_filter($s['chats'])) return null;
+        $now ??= time();
+        $local = (new DateTimeImmutable('@' . $now))->setTimezone(new DateTimeZone('Asia/Tashkent'));
+        $day = $local->format('Y-m-d');
+        $st = $this->store->load('forecast') ?? [];
+        if ($s['fc_sent'] === $day || ($st['day'] ?? '') !== $day || empty($st['pred'])) return null;
+        if ($local->format('H:i') >= '18:00') return null;
+        $next = $this->view('ru')->cbuNext();
+        if ($next && ($next['USD']['date'] ?? '') > $day) return null; // the official rate is out: its own post covers it
+        $alerted = !empty($s['alert_last']) && (new DateTimeImmutable('@' . (int) $s['alert_last']))->setTimezone(new DateTimeZone('Asia/Tashkent'))->format('Y-m-d') === $day;
+        if (!$alerted && $local->format('H:i') < ($s['fc_after'] ?: '13:00')) return null;
+        $n = 0;
+        foreach ($s['chats'] as $lang => $chat) {
+            if ($chat === '') continue;
+            try {
+                $this->sup->api('sendMessage', ['chat_id' => $chat, 'text' => $this->forecastText($lang, $st), 'parse_mode' => 'HTML', 'link_preview_options' => ['is_disabled' => true]]);
+                $n++;
+            } catch (Throwable $e) {
+                $this->sup->log('error', 'Канал ' . $chat . ': прогноз курса ЦБ не отправлен: ' . $e->getMessage());
+            }
+        }
+        $s = $this->settings();
+        $s['fc_sent'] = $day;
+        $this->save($s);
+        if ($n) $this->sup->log('info', 'Канал: прогноз курса ЦБ на завтра ' . $st['pred'] . ' (' . ($st['src'] ?? '') . ')');
+        return (float) $st['pred'];
     }
 
     // ---------- rate change alerts ----------

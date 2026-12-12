@@ -222,6 +222,9 @@ if (in_array($action, ['channel_save', 'channel_send'], true)) {
             $cs['alert_on'] = isset($_POST['alert_on']);
             $cs['alert_min'] = max(2, min(30, (int) ($_POST['alert_min'] ?? 5)));
             $cs['next_on'] = isset($_POST['next_on']);
+            $cs['fc_on'] = isset($_POST['fc_on']);
+            $fa = (string) ($_POST['fc_after'] ?? '13:00');
+            $cs['fc_after'] = preg_match('/^(0\d|1\d|2[0-3]):[0-5]\d$/', $fa) ? $fa : '13:00';
             $sched = [];
             foreach ((array) ($_POST['s_time'] ?? []) as $i => $tm) {
                 $kind = (string) ($_POST['s_kind'][$i] ?? '');
@@ -1060,6 +1063,17 @@ function pageChannel(Channel $chn, Support $sup, string $csrf): void
         <label class="row-sw"><span class="sw"><input type="checkbox" name="next_on" value="1"<?= !empty($s['next_on']) ? ' checked' : '' ?>><i></i></span> Публиковать автоматически</label>
         <?php if ($nx !== ''): ?><details class="more"><summary>Как выглядит пост (курс на завтра уже объявлен)</summary><div class="post__txt"><?= strip_tags($nx, '<b><i><a>') ?></div></details>
         <?php else: ?><p class="muted">Курс на завтра пока не объявлен, превью появится после объявления.</p><?php endif; ?>
+      </section>
+      <section class="card form">
+      <?php $fst = $store->load('forecast') ?? []; $fx = $chn->forecastText(array_key_first(array_filter($s['chats'])) ?: 'ru', $fst); ?>
+      <h2>Прогноз курса ЦБ на завтра</h2>
+        <p class="muted">Свой прогноз по торгам на валютной бирже УзРВБ: утром по аукциону открытия, после торгов по итоговому средневзвешенному курсу (от него ЦБ считает официальный). Пост один раз в день, сразу после первого уведомления об изменении курса доллара; если уведомления не было, в указанное время. Не публикуется, если ЦБ уже объявил курс.
+        <?php if (!empty($fst['pred'])): ?> Сегодня: <b><?= h((string) $fst['pred']) ?></b> (<?= ($fst['src'] ?? '') === 'wavg' ? 'итог торгов' : 'аукцион открытия' . (!empty($fst['bias']) ? ', поправка ' . h((string) $fst['bias']) : '') ?>).<?php endif; ?>
+        <?= $s['fc_sent'] ? ' Последний пост: ' . h($s['fc_sent']) . '.' : '' ?></p>
+        <label class="row-sw"><span class="sw"><input type="checkbox" name="fc_on" value="1"<?= !empty($s['fc_on']) ? ' checked' : '' ?>><i></i></span> Публиковать автоматически</label>
+        <label>Если уведомлений не было, публиковать в<input class="in" type="time" name="fc_after" value="<?= h($s['fc_after'] ?: '13:00') ?>" style="max-width:140px"></label>
+        <?php if ($fx !== ''): ?><details class="more"><summary>Как выглядит пост</summary><div class="post__txt"><?= strip_tags($fx, '<b><i><a>') ?></div></details>
+        <?php else: ?><p class="muted">Прогноза на сегодня пока нет: биржа торгует по рабочим дням, данные появляются после 10:00.</p><?php endif; ?>
       </section>
       </div>
       </div>
