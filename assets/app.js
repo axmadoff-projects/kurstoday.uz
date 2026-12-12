@@ -274,7 +274,7 @@
     else withMode(lm, function () { var l = ranked(); renderList(l, stats(l)); });
     renderSpread(list, st);
     renderAI(list, st);
-    renderTerm(list, st);
+    mpRender(false);
     if (typeof drawMap === 'function' && M && M.map) drawMap();
   }
 
@@ -602,112 +602,168 @@
     var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { drawPulse(false); }, 150); });
   })();
 
-  // ---------- market terminal (analytics v4) ----------
-  // Odometer: every digit is a column 0-9 that rolls to its value.
-  function odo(el, text) {
-    if (!el) return;
-    text = String(text);
-    if (el._t === text) return;
-    var old = el.querySelectorAll('.odo__c'), keep = old.length === text.length && el._t != null;
-    if (!keep) {
-      el.innerHTML = text.split('').map(function (ch) {
-        return /\d/.test(ch) ? '<span class="odo__c"><span class="odo__s">0<br>1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9</span></span>' : '<span class="odo__x">' + esc(ch) + '</span>';
-      }).join('');
+  // ---------- market pulse (analytics v5): how bank rates moved today / over 7 days ----------
+  var MP = { ccy: null, pick: false, range: 'day', data: {}, live: false, key: '' };
+  var TZ = 5 * 3600; // Asia/Tashkent
+  function mpHM(t) { var d = new Date((t + TZ) * 1000); return ('0' + d.getUTCHours()).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2); }
+  function mpDay(t) { var d = new Date((t + TZ) * 1000); return d.getUTCDate() + ' ' + ((D.months || [])[d.getUTCMonth()] || ''); }
+  function mpShort(t) { var d = new Date((t + TZ) * 1000); return ('0' + d.getUTCDate()).slice(-2) + '.' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + ' ' + mpHM(t); }
+  function mpLoad(ccy) {
+    if (!MP.data[ccy]) MP.data[ccy] = fetch('/api/bank-history.php?ccy=' + ccy).then(function (r) { return r.json(); })
+      .catch(function () { delete MP.data[ccy]; return { banks: {} }; });
+    return MP.data[ccy];
+  }
+  // Bank's value (index k of [t, buy, sell]) in effect at time t.
+  function mpAt(rows, t, k) { var v = null; for (var i = 0; i < rows.length && rows[i][0] <= t; i++) v = rows[i][k]; return v; }
+  function mpCalc(h, ccy) {
+    var now = h.now || Math.floor(Date.now() / 1000), k = S.mode === 'buy' ? 2 : 1, low = S.mode === 'buy';
+    var day0 = Math.floor((now + TZ) / 86400) * 86400 - TZ, from = MP.range === 'week' ? now - 7 * 86400 : day0 + 7 * 3600;
+    if (now - from < 2 * 3600) from = now - 12 * 3600;
+    var first = Infinity; Object.keys(h.banks || {}).forEach(function (s) { var r = h.banks[s]; if (r.length > 1) first = Math.min(first, r[1][0]); else if (r.length) first = Math.min(first, r[0][0]); });
+    if (first < now - 3600 && first > from) from = first;
+    var cbu = D.cbu[ccy] && D.cbu[ccy].r;
+    var names = {}; banksOf(ccy).forEach(function (b) { names[b.slug] = b.name; });
+    var banks = Object.keys(h.banks || {}).filter(function (s) { return names[s]; });
+    var ok = function (v) { return v > 0 && (!cbu || Math.abs(v - cbu) / cbu < 0.03); };
+    var N = 140, pts = [];
+    for (var i = 0; i <= N; i++) {
+      var t = from + (now - from) * i / N, vs = [];
+      banks.forEach(function (s) { var v = mpAt(h.banks[s], t, k); if (ok(v)) vs.push(v); });
+      if (!vs.length) continue;
+      vs.sort(function (a, b) { return a - b; });
+      var m = vs.length >> 1, med = vs.length % 2 ? vs[m] : (vs[m - 1] + vs[m]) / 2;
+      pts.push({ t: t, best: low ? vs[0] : vs[vs.length - 1], worst: low ? vs[vs.length - 1] : vs[0], med: med, n: vs.length });
     }
-    var cols = el.querySelectorAll('.odo__c'), di = 0, n = cols.length;
-    var set = function () {
-      text.split('').forEach(function (ch) {
-        if (!/\d/.test(ch)) return;
-        var c = cols[di++]; if (!c) return;
-        c.firstChild.style.transitionDelay = (REDUCED ? 0 : (n - di) * 45) + 'ms';
-        c.firstChild.style.transform = 'translateY(' + (-ch * 10) + '%)';
+    // Every change of the chosen side within the period.
+    var ev = [], cnt = {};
+    banks.forEach(function (s) {
+      var rows = h.banks[s], prev = null;
+      rows.forEach(function (r) {
+        var v = r[k];
+        if (prev != null && v !== prev && ok(v) && ok(prev) && r[0] >= from) { ev.push({ t: r[0], s: s, name: names[s], a: prev, b: v }); cnt[s] = (cnt[s] || 0) + 1; }
+        if (v != null) prev = v;
       });
-    };
-    if (!keep && AI.live && !REDUCED) requestAnimationFrame(function () { requestAnimationFrame(set); }); else set();
-    el._t = text;
-    el.setAttribute('aria-label', text);
-  }
-  var TM = { live: false };
-  function renderTerm(list, st) {
-    if (!$('race')) return;
-    var live = AI.live;
-    var ok = list.filter(function (b) { return keyOf(b) != null; }).sort(function (a, b) { return better(keyOf(a), keyOf(b)) || a.name.localeCompare(b.name); });
-    // KPIs
-    $('tk-best-cap').textContent = T.ai_k_best + ' · ' + S.ccy;
-    if (ok.length && live) { odo($('tk-best'), rate(st.best)); $('tk-best-n').textContent = ok[0].name + ' · ' + (S.mode === 'buy' ? T.ai_m_buy : T.ai_m_sell); }
-    var c = D.cbu[S.ccy], ser = cbuSeries(S.ccy);
-    if (c && live) {
-      odo($('tk-cbu'), rate(Math.round(c.r * 100) / 100));
-      var pv = ser.length > 1 ? ser[ser.length - 2] : null, dd = pv != null ? Math.round((c.r - pv) * 100) / 100 : 0;
-      $('tk-cbu-n').innerHTML = S.ccy + ' · <i class="' + (dd > 0 ? 'up' : dd < 0 ? 'down' : '') + '">' + (dd > 0 ? '▲ ' : dd < 0 ? '▼ ' : '') + sgn(dd, 2) + '</i> ' + esc(T.tk_day);
-    }
-    if (st.best != null && live) {
-      var gap = Math.abs(st.worst - st.best);
-      odo($('tk-gap'), rate(gap));
-      $('tk-gap-n').textContent = tr(T.sp_per, { a: fmt(1000, 0) + ' ' + S.ccy, x: money(gap * 1000, 'UZS') });
-    }
-    var mv = dayMoves();
-    $('tk-mv').innerHTML = mv ? '<i class="up">▲</i>' + mv.up + ' <i class="down">▼</i>' + mv.down : '—';
-    $('tk-mv-n').textContent = tr(T.sp_moves_n, { kind: S.mode === 'buy' ? T.ai_k_sell : T.ai_k_buy });
-    // Bank race: top 8, rows keyed by bank and moved into place, so a buy/sell switch reshuffles them visibly.
-    $('race-cap').textContent = tr(S.mode === 'buy' ? T.race_buy : T.race_sell, { ccy: S.ccy });
-    var box = $('race'), top = ok.slice(0, 8), rows = box._rows || (box._rows = {}), keep = {};
-    var range = ok.length ? Math.abs(keyOf(ok[ok.length - 1]) - keyOf(ok[0])) || 1 : 1;
-    top.forEach(function (b, i) {
-      var el = rows[b.slug];
-      if (!el) {
-        el = rows[b.slug] = document.createElement('li');
-        el.innerHTML = '<em></em><span class="race__n"></span><span class="race__b"><i></i></span><b class="race__r"></b><small class="race__d"></small>';
-        el.style.transform = 'translateY(' + (top.length * 100) + '%)'; el.style.opacity = 0;
-        box.appendChild(el);
-      }
-      keep[b.slug] = 1;
-      var d = Math.abs(keyOf(b) - keyOf(ok[0]));
-      el.className = 'race__row' + (d === 0 ? ' is-best' : '');
-      el.querySelector('em').textContent = i + 1;
-      el.querySelector('.race__n').textContent = b.name;
-      el.querySelector('.race__r').textContent = rate(keyOf(b));
-      el.querySelector('.race__d').textContent = d === 0 ? '★' : (S.mode === 'buy' ? '+' : '−') + rate(d);
-      var w = live ? Math.max(8, 100 - d / range * 85) : 0;
-      el.querySelector('.race__b i').style.width = w + '%';
-      el.style.transitionDelay = (REDUCED ? 0 : i * 40) + 'ms';
-      requestAnimationFrame(function () { el.style.transform = 'translateY(' + (i * 100) + '%)'; el.style.opacity = live ? 1 : 0; });
     });
-    Object.keys(rows).forEach(function (k) { if (!keep[k]) { var r = rows[k]; r.style.opacity = 0; r.style.transform = 'translateY(' + (top.length * 100) + '%)'; delete rows[k]; setTimeout(function () { r.remove(); }, 600); } });
-    box.style.height = 'calc(var(--rh) * ' + top.length + ')';
-    // Heat map: CBU change over 7 days, per currency.
-    var heat = $('heat');
-    if (heat) {
-      var codes = ['USD', 'EUR', 'RUB', 'GBP', 'KZT', 'CNY'].filter(function (x) { return cbuSeries(x).length > 5 && D.cbu[x]; });
-      var data = codes.map(function (x) { var sr = cbuSeries(x); return { c: x, sr: sr, p: pct(sr[sr.length - 1], sr[Math.max(0, sr.length - 6)]) }; });
-      var mx = Math.max.apply(null, data.map(function (r) { return Math.abs(r.p); }).concat([0.2]));
-      var FL = { USD: 'us', EUR: 'eu', RUB: 'ru', GBP: 'gb', KZT: 'kz', CNY: 'cn' };
-      var key = JSON.stringify(data.map(function (r) { return [r.c, r.p.toFixed(3), S.ccy]; })) + live;
-      if (heat._k !== key) {
-        heat._k = key;
-        heat.innerHTML = data.map(function (r, i) {
-          var lo = Math.min.apply(null, r.sr), hi = Math.max.apply(null, r.sr), sp = hi - lo || 1;
-          var pts = r.sr.map(function (v, k) { return (k / (r.sr.length - 1) * 100).toFixed(1) + ',' + (30 - (v - lo) / sp * 26).toFixed(1); }).join(' ');
-          var a = Math.min(1, Math.abs(r.p) / mx);
-          return '<button type="button" class="heat__c ' + (r.p > 0 ? 'is-up' : r.p < 0 ? 'is-down' : '') + (r.c === S.ccy ? ' is-on' : '') + '" data-c="' + r.c + '" style="--a:' + a.toFixed(2) + ';--d:' + i * 70 + 'ms">' +
-            '<span class="heat__t"><img class="flag" src="/assets/flags/' + FL[r.c] + '.svg" alt="">' + r.c + '<small>' + esc(T.ai_7d) + '</small></span>' +
-            '<b>' + sgn(r.p, 2) + '%</b><small class="heat__v">' + rate(Math.round(D.cbu[r.c].r * 100) / 100) + '</small>' +
-            '<svg viewBox="0 0 100 32" preserveAspectRatio="none"><polyline points="' + pts + '"/></svg></button>';
-        }).join('');
-        if (live) { heat.classList.remove('go'); void heat.offsetWidth; heat.classList.add('go'); }
-      }
-    }
+    ev.sort(function (a, b) { return b.t - a.t || a.name.localeCompare(b.name); });
+    // Best price of the period: when it was first reached and by whom.
+    var peak = null;
+    banks.forEach(function (s) {
+      var rows = h.banks[s], v0 = mpAt(rows, from, k);
+      if (ok(v0) && (!peak || (low ? v0 < peak.v : v0 > peak.v))) peak = { v: v0, t: from, s: s };
+      rows.forEach(function (r) { if (r[0] > from && ok(r[k]) && (!peak || (low ? r[k] < peak.v : r[k] > peak.v))) peak = { v: r[k], t: r[0], s: s }; });
+    });
+    var act = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a] || names[a].localeCompare(names[b]); })[0];
+    return { now: now, from: from, pts: pts, ev: ev, cnt: cnt, act: act, names: names, peak: peak, total: banks.length, cbu: cbu, low: low };
   }
-  (function termInit() {
-    var sec = document.querySelector('.mkt'); if (!sec) return;
-    var go = function () { AI.live = true; sec.classList.add('is-live'); render(); typeStory(); drawPulse(true); };
+  function mpTime(t, from) { return MP.range === 'week' ? mpDay(t) + ', ' + mpHM(t) : mpHM(t); }
+  function mpDraw(c, anim) {
+    var plot = $('mp-plot'), svg = $('mp-svg'); if (!plot || !svg) return;
+    var P = c.pts;
+    if (P.length < 2) { svg.innerHTML = ''; plot.setAttribute('data-empty', T.mp_none); MP.geo = null; return; }
+    plot.removeAttribute('data-empty');
+    var W = plot.clientWidth || 700, H = plot.clientHeight || 240, pl = 2, pr = 58, pt = 10, pb = 24;
+    var vs = []; P.forEach(function (p) { vs.push(p.best, p.worst); }); if (c.cbu && MP.range === 'day') vs.push(c.cbu);
+    var lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs), pad = (hi - lo) * 0.12 || hi * 0.001; lo -= pad; hi += pad;
+    var X = function (t) { return pl + (t - c.from) / (c.now - c.from) * (W - pl - pr); };
+    var Y = function (v) { return pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb); };
+    var path = function (key) { return P.map(function (p, i) { return (i ? 'L' : 'M') + X(p.t).toFixed(1) + ' ' + Y(p[key]).toFixed(1); }).join(' '); };
+    var band = path('best') + ' ' + P.slice().reverse().map(function (p) { return 'L' + X(p.t).toFixed(1) + ' ' + Y(p.worst).toFixed(1); }).join(' ') + ' Z';
+    var grid = '';
+    for (var g = 0; g < 4; g++) { var gv = lo + (hi - lo) * (g + .5) / 4, gy = Y(gv).toFixed(1); grid += '<line class="mp__g" x1="0" x2="' + (W - pr + 6) + '" y1="' + gy + '" y2="' + gy + '"/><text class="mp__gl" x="' + (W - pr + 10) + '" y="' + gy + '" dy="4">' + fmt(gv, gv > 1000 ? 0 : 2) + '</text>'; }
+    var ticks = '', tl = [];
+    if (MP.range === 'week') {
+      for (var dt = Math.ceil((c.from + TZ) / 86400) * 86400 - TZ; dt < c.now; dt += 86400) tl.push([dt + 43200 < c.now ? dt + 43200 : dt, mpDay(dt), 'middle']);
+      tl = tl.filter(function (x) { return X(x[0]) > 30 && X(x[0]) < W - pr - 30; });
+    } else {
+      for (var j = 0; j <= 5; j++) { var tt = c.from + (c.now - c.from) * j / 5; tl.push([tt, mpHM(Math.round(tt / 1800) * 1800), j === 0 ? 'start' : j === 5 ? 'end' : 'middle']); }
+    }
+    tl.forEach(function (x) { ticks += '<text class="mp__gl" x="' + X(x[0]).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="' + x[2] + '">' + x[1] + '</text>'; });
+    var cb = c.cbu && MP.range === 'day' && c.cbu > lo && c.cbu < hi ? '<line class="mp__cbu" x1="0" x2="' + (W - pr + 6) + '" y1="' + Y(c.cbu).toFixed(1) + '" y2="' + Y(c.cbu).toFixed(1) + '"/>' : '';
+    var L = P[P.length - 1];
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.innerHTML = grid + ticks + cb + '<path class="mp__band" d="' + band + '"/>' +
+      '<path class="mp__med" d="' + path('med') + '" pathLength="1"/><path class="mp__best" d="' + path('best') + '" pathLength="1"/>' +
+      '<circle class="mp__pulse" cx="' + X(L.t).toFixed(1) + '" cy="' + Y(L.best).toFixed(1) + '" r="5"/><circle class="mp__dot" cx="' + X(L.t).toFixed(1) + '" cy="' + Y(L.best).toFixed(1) + '" r="4.5"/>' +
+      '<g class="mp__x" style="display:none"><line y1="' + pt + '" y2="' + (H - pb) + '"/><circle class="b" r="4.5"/><circle class="m" r="3.5"/></g>';
+    if (anim && !REDUCED) { var card = plot.parentNode; card.classList.remove('is-in'); void card.offsetWidth; card.classList.add('is-in'); }
+    MP.geo = { c: c, X: X, Y: Y, pt: pt, pb: pb, H: H, W: W, pr: pr };
+  }
+  function mpCount(el, v, txt) {
+    if (!el) return;
+    if (REDUCED || !MP.live || typeof v !== 'number') { el.textContent = txt != null ? txt : rate(v); return; }
+    var from = el._v != null ? el._v : 0; el._v = v; var t0 = null;
+    (function step(t) {
+      t0 = t0 || t; var q = Math.min(1, (t - t0) / 800), e = 1 - Math.pow(1 - q, 3), x = from + (v - from) * e;
+      el.textContent = q < 1 ? (txt && /^[+−]/.test(txt) ? (x > 0 ? '+' : x < 0 ? '−' : '') + fmt(Math.abs(Math.round(x)), 0) : fmt(Math.round(x), 0)) : txt;
+      if (q < 1) requestAnimationFrame(step);
+    })(performance.now());
+  }
+  function mpRender(anim) {
+    if (!$('mp-plot')) return;
+    var codes = Object.keys(D.banks || {}).filter(function (x) { return (D.banks[x] || []).length > 3; }).slice(0, 5);
+    if (!MP.pick || codes.indexOf(MP.ccy) < 0) MP.ccy = codes.indexOf(S.ccy) >= 0 ? S.ccy : codes[0];
+    $('mp-ccy').innerHTML = codes.map(function (x) { return '<button type="button" role="radio" aria-checked="' + (x === MP.ccy) + '" data-c="' + x + '">' + x + '</button>'; }).join('');
+    if (!MP.live) return;
+    var ccy = MP.ccy, mode = S.mode, range = MP.range;
+    mpLoad(ccy).then(function (h) {
+      if (ccy !== MP.ccy || mode !== S.mode || range !== MP.range) return;
+      var key = [ccy, mode, range, h.now].join('|');
+      if (key === MP.key && !anim) return;
+      MP.key = key;
+      var c = mpCalc(h, ccy);
+      mpDraw(c, true);
+      var P = c.pts, f = P[0], l = P[P.length - 1];
+      // KPIs
+      if (f && l) {
+        var d = l.best - f.best, good = c.low ? d < 0 : d > 0;
+        var mv = $('mk-move'); mpCount(mv, d, d ? sgn(d, d % 1 ? 2 : 0) : '0'); mv.className = d ? (good ? 'is-good' : 'is-bad') : '';
+        $('mk-move-n').textContent = tr(T.mp_k_move_n, { a: rate(f.best), b: rate(l.best) });
+      } else { $('mk-move').textContent = '—'; $('mk-move-n').textContent = T.mp_none; }
+      if (c.peak) { mpCount($('mk-peak'), c.peak.v, rate(c.peak.v)); $('mk-peak-n').textContent = tr(T.mp_k_peak_n, { t: c.peak.t <= c.from ? (MP.range === 'week' ? mpDay(c.from) : mpHM(c.from)) : mpTime(c.peak.t), bank: c.names[c.peak.s] }); }
+      var nb = Object.keys(c.cnt).length;
+      mpCount($('mk-ch'), c.ev.length, String(c.ev.length)); $('mk-ch-n').textContent = tr(T.mp_k_changes_n, { n: nb, m: c.total });
+      if (c.act) { $('mk-act').textContent = c.names[c.act]; $('mk-act-n').textContent = tr(T.mp_k_active_n, { n: c.cnt[c.act] }); }
+      else { $('mk-act').textContent = '—'; $('mk-act-n').textContent = ' '; }
+      // Feed
+      var ol = $('mp-feed');
+      ol.innerHTML = c.ev.length ? c.ev.slice(0, 40).map(function (e, i) {
+        var dd = e.b - e.a, good = c.low ? dd < 0 : dd > 0;
+        return '<li style="--i:' + Math.min(i, 12) + '"><time>' + esc(MP.range === 'week' ? mpShort(e.t) : mpHM(e.t)) + '</time><b>' + esc(e.name) + '</b>' +
+          '<em class="' + (good ? 'is-good' : 'is-bad') + '">' + (dd > 0 ? '▲' : '▼') + ' ' + rate(Math.abs(dd)) + '</em><span class="mp__v">' + rate(e.a) + ' → <strong>' + rate(e.b) + '</strong></span></li>';
+      }).join('') : '<li class="mp__empty">' + esc(tr(T.mp_feed_none, { ccy: ccy })) + '</li>';
+      ol.classList.toggle('is-week', MP.range === 'week'); ol.scrollTop = 0;
+      if (!REDUCED) { ol.classList.remove('go'); void ol.offsetWidth; ol.classList.add('go'); }
+    });
+  }
+  (function mpInit() {
+    var sec = $('spread'), plot = $('mp-plot'); if (!sec || !plot) return;
+    var tip = $('mp-tip');
+    var go = function () { MP.live = true; sec.classList.add('is-live'); mpRender(true); };
     if ('IntersectionObserver' in window && !REDUCED) {
-      var io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { io.disconnect(); go(); } }, { threshold: .15 });
+      var io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { io.disconnect(); go(); } }, { rootMargin: '0px 0px -15% 0px' });
       io.observe(sec);
     } else setTimeout(go, 0);
-    var heat = $('heat');
-    if (heat) heat.addEventListener('click', function (e) { var b = e.target.closest('[data-c]'); if (!b) return; CH.ccy = b.dataset.c; CH.pick = true; drawPulse(true); heat.querySelectorAll('.heat__c').forEach(function (x) { x.classList.toggle('is-on', x === b); }); });
-    $('race').addEventListener('click', function () {});
+    $('mp-ccy').addEventListener('click', function (e) { var b = e.target.closest('[data-c]'); if (!b) return; MP.ccy = b.dataset.c; MP.pick = true; mpRender(true); });
+    $('mp-range').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-r]'); if (!b) return; MP.range = b.dataset.r;
+      $('mp-range').querySelectorAll('[data-r]').forEach(function (x) { x.setAttribute('aria-checked', x === b); });
+      mpRender(true);
+    });
+    function at(e) {
+      var g = MP.geo; if (!g) return;
+      var r = plot.getBoundingClientRect(), x = (e.touches ? e.touches[0].clientX : e.clientX) - r.left, P = g.c.pts, best = 0, bd = 1e9;
+      P.forEach(function (p, i) { var dx = Math.abs(g.X(p.t) - x); if (dx < bd) { bd = dx; best = i; } });
+      var p = P[best], px = g.X(p.t), cross = plot.querySelector('.mp__x');
+      cross.style.display = ''; cross.querySelector('line').setAttribute('x1', px); cross.querySelector('line').setAttribute('x2', px);
+      var cb = cross.querySelector('.b'), cm = cross.querySelector('.m');
+      cb.setAttribute('cx', px); cb.setAttribute('cy', g.Y(p.best)); cm.setAttribute('cx', px); cm.setAttribute('cy', g.Y(p.med));
+      tip.hidden = false;
+      tip.innerHTML = '<small>' + esc(mpTime(p.t)) + '</small><span class="b">' + esc(T.mp_best) + ' <b>' + rate(p.best) + '</b></span><span class="m">' + esc(T.mp_med) + ' <b>' + rate(Math.round(p.med)) + '</b></span><span class="w">' + esc(T.mp_worst) + ' <b>' + rate(p.worst) + '</b></span>';
+      var tw = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(g.W - g.pr - tw, px - tw / 2)) + 'px'; tip.style.top = '0px';
+    }
+    function off() { tip.hidden = true; var c = plot.querySelector('.mp__x'); if (c) c.style.display = 'none'; }
+    plot.addEventListener('pointermove', at); plot.addEventListener('pointerdown', at); plot.addEventListener('pointerleave', off);
+    var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { if (MP.live) { MP.key = ''; mpRender(false); } }, 200); });
   })();
   function renderAI(list, st) {
     if (!$('ai-story')) return;

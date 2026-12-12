@@ -393,51 +393,42 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
   <?php endif; ?>
   <?php $B['cbu'] = ob_get_clean(); ob_start(); ?>
   <?php if ($cbu): ?>
-  <section class="mkt" id="spread" aria-labelledby="ai-h">
-    <div class="mkt__bg" aria-hidden="true"><i></i><i></i></div>
-    <div class="wrap mkt__in">
-      <div class="mkt__head">
-        <div>
-          <p class="mkt__live"><span class="mkt__dot"></span>LIVE<?= $timeT ? ' · ' . $view->e($timeT) : '' ?></p>
-          <h2 id="ai-h"><?= $view->e($t['ai_title']) ?></h2>
+  <section class="wrap block mp" id="spread" aria-labelledby="ai-h">
+    <div class="block__head mp__head">
+      <div>
+        <h2 id="ai-h"><?= $view->e($t['ai_title']) ?> <span class="mp__live"><i></i><?= $view->e($t['mp_live']) ?></span></h2>
+        <p class="block__sub"><?= $view->e($t['mp_lead']) ?></p>
+      </div>
+      <div class="mp__ctl">
+        <div class="pills pills--sm" id="mp-ccy" role="radiogroup" aria-label="<?= $view->e($t['ai_title']) ?>"></div>
+        <div class="pills pills--sm" id="mp-range" role="radiogroup">
+          <button type="button" role="radio" aria-checked="true" data-r="day"><?= $view->e($t['mp_today']) ?></button>
+          <button type="button" role="radio" aria-checked="false" data-r="week"><?= $view->e($t['mp_week']) ?></button>
         </div>
-        <div class="seg seg--sm js-mode mkt__seg" role="radiogroup">
+        <div class="seg seg--sm js-mode" role="radiogroup">
           <span class="seg__thumb" aria-hidden="true"></span>
           <button type="button" role="radio" aria-checked="true" data-mode="buy"><?= $view->e($t['want_buy']) ?></button>
           <button type="button" role="radio" aria-checked="false" data-mode="sell"><?= $view->e($t['want_sell']) ?></button>
         </div>
       </div>
-
-      <div class="tk-row">
-        <div class="tk tk--hero"><span id="tk-best-cap"><?= $view->e($t['ai_k_best']) ?></span><b class="odo" id="tk-best">—</b><small id="tk-best-n"></small></div>
-        <div class="tk"><span><?= $view->e($t['tk_cbu']) ?></span><b class="odo" id="tk-cbu">—</b><small id="tk-cbu-n"></small></div>
-        <div class="tk"><span><?= $view->e($t['sp_gap']) ?></span><b class="odo" id="tk-gap">—</b><small id="tk-gap-n"></small></div>
-        <div class="tk"><span><?= $view->e($t['sp_moves']) ?></span><b class="tk__mv" id="tk-mv">—</b><small id="tk-mv-n"></small></div>
-      </div>
-
-      <div class="mkt__grid">
-        <div class="tc tc--chart ch" id="ch">
-          <div class="ch__head">
-            <div>
-              <p class="tc__cap"><?= $view->e($t['ai_ch_cap']) ?></p>
-              <p class="ch__now"><b id="ch-now">—</b><span id="ch-d"></span></p>
-            </div>
-            <div class="ch__ccy" id="ch-ccy" role="radiogroup" aria-label="<?= $view->e($t['ai_ch_cap']) ?>"></div>
-          </div>
-          <div class="ch__plot" id="ch-plot"><svg id="ch-svg" aria-hidden="true"></svg><div class="ch__tip" id="ch-tip" hidden></div></div>
-          <div class="ch__foot"><span id="ch-min"></span><span id="ch-max"></span><span id="ch-tom"></span></div>
-        </div>
-        <div class="tc tc--race">
-          <p class="tc__cap" id="race-cap"></p>
-          <ol class="race" id="race"></ol>
-          <a class="race__all" href="#banks"><?= $view->e($t['all_banks']) ?> →</a>
-        </div>
-      </div>
-
-      <div class="heat" id="heat"></div>
-
-      <div class="tc tc--ins"><p class="tc__cap">&gt;_ <?= $view->e($t['ai_t_sum']) ?></p><ul id="ai-story"></ul></div>
     </div>
+    <div class="mp__kpis">
+      <div class="mp__k"><span><?= $view->e($t['mp_k_move']) ?></span><b id="mk-move">—</b><small id="mk-move-n">&nbsp;</small></div>
+      <div class="mp__k"><span><?= $view->e($t['mp_k_peak']) ?></span><b id="mk-peak">—</b><small id="mk-peak-n">&nbsp;</small></div>
+      <div class="mp__k"><span><?= $view->e($t['mp_k_changes']) ?></span><b id="mk-ch">—</b><small id="mk-ch-n">&nbsp;</small></div>
+      <div class="mp__k"><span><?= $view->e($t['mp_k_active']) ?></span><b id="mk-act">—</b><small id="mk-act-n">&nbsp;</small></div>
+    </div>
+    <div class="mp__grid">
+      <div class="mp__card mp__chart">
+        <div class="mp__legend"><span class="is-best"><i></i><?= $view->e($t['mp_best']) ?></span><span class="is-med"><i></i><?= $view->e($t['mp_med']) ?></span><span class="is-band"><i></i><?= $view->e($t['mp_band']) ?></span><span class="is-cbu"><i></i><?= $view->e($t['mp_cbu']) ?></span></div>
+        <div class="mp__plot" id="mp-plot"><svg id="mp-svg" aria-hidden="true"></svg><div class="mp__tip" id="mp-tip" hidden></div></div>
+      </div>
+      <div class="mp__card mp__feed">
+        <p class="mp__cap"><?= $view->e($t['mp_feed']) ?></p>
+        <ol id="mp-feed" aria-live="polite"></ol>
+      </div>
+    </div>
+    <p class="mp__note"><?= $view->e($t['mp_note']) ?></p>
   </section>
   <?php endif; ?>
   <?php $B['spread'] = ob_get_clean(); ob_start(); ?>
