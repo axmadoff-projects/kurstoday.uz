@@ -15,6 +15,7 @@ declare(strict_types=1);
 final class Forecast
 {
     public const MARKET = 'https://www.uzrvb.uz/rynki-i-torgi/valyutnyj-rynok/';
+    public const AUCTION = 'https://cabinet.uzrvb.uz/api/call_auction'; // JSON the exchange page loads: {data:{day,symbol,price,...}}
     public const ARCHIVE = 'https://www.uzrvb.uz/rynki-i-torgi/arhiv-kursov/';
 
     /** Opening-auction USD rate from the exchange's page ("Курс аукциона открытия на УзРВБ: 1 USD = 12 184.50 UZS"). */
@@ -25,6 +26,15 @@ final class Forecast
             return null;
         }
         return self::num($m[1]);
+    }
+
+    /** Opening auction from the exchange's JSON: [Y-m-d, rate] or null. {"data":{"day":"14.12.2026","symbol":"USD/UZS","price":"12 193,33"}} */
+    public static function parseAuction(string $json): ?array
+    {
+        $d = json_decode($json, true)['data'] ?? null;
+        if (!is_array($d) || ($d['symbol'] ?? '') !== 'USD/UZS' || !preg_match('/^(\d{2})\.(\d{2})\.(\d{4})$/', (string) ($d['day'] ?? ''), $m)) return null;
+        $v = self::num((string) ($d['price'] ?? ''));
+        return $v ? [$m[3] . '-' . $m[2] . '-' . $m[1], $v] : null;
     }
 
     /** Snippet after the opening-auction label, digits and letters only (diagnostics in status.php). */
@@ -125,9 +135,20 @@ final class Forecast
         $plausible = fn(?float $v) => $v !== null && $v > 0 && (!$cbu || abs($v - $cbu) / $cbu < 0.02);
 
         // Morning: opening auction, every 5 minutes from 10:00 until found.
-        if ($hm >= '10:00' && $hm < '18:00' && empty($st['open']) && ($weekday || $now - (int) ($st['open_try'] ?? 0) >= 3600)) {
+        if ($hm >= '10:00' && $hm < '18:00' && empty($st['open']) && ($weekday || $now - (int) ($st['open_try'] ?? 0) >= 900)) {
             $st['open_try'] = $now; // weekends: once an hour, diagnostics only
             try {
+                // The exchange's own JSON carries the auction date: exact and fresh.
+                try {
+                    $a = self::parseAuction($fetch(self::AUCTION));
+                    $st['diag']['auction'] = $a ? implode(' ', $a) : 'no data';
+                    if ($a && $a[0] === $day && $plausible($a[1])) { // dated: valid on any trading day, Saturdays included
+                        $st['open'] = ['v' => (float) $a[1], 'at' => $local->format('H:i')];
+                    }
+                } catch (Throwable $e) {
+                    $st['diag']['auction'] = mb_substr($e->getMessage(), 0, 120);
+                }
+                if (!empty($st['open'])) throw new RuntimeException('done');
                 $html = $fetch(self::MARKET);
                 $v = self::parseOpen($html);
                 $st['diag']['open_snip'] = self::openSnippet($html);
@@ -141,7 +162,7 @@ final class Forecast
                     $st['open'] = ['v' => (float) $v, 'at' => $local->format('H:i')];
                 }
             } catch (Throwable $e) {
-                $st['diag']['open_err'] = mb_substr($e->getMessage(), 0, 120);
+                if ($e->getMessage() !== 'done') $st['diag']['open_err'] = mb_substr($e->getMessage(), 0, 120);
             }
         }
         // Afternoon: the archive gets today's weighted average after the session (checked every 15 minutes).
@@ -151,7 +172,7 @@ final class Forecast
                 $rows = self::parseArchive($fetch(self::ARCHIVE));
                 $st['diag']['arch_last'] = array_key_first($rows) ?? '';
                 $st['diag']['arch_err'] = $rows ? '' : 'no rows';
-                if ($weekday && isset($rows[$day]) && $plausible($rows[$day])) {
+                if (isset($rows[$day]) && $plausible($rows[$day])) {
                     $st['wavg'] = ['v' => (float) $rows[$day], 'at' => $local->format('H:i')];
                 }
             } catch (Throwable $e) {
