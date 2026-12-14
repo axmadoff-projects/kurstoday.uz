@@ -106,6 +106,23 @@ final class View
     }
 
     /** Tomorrow's CBU rates, once the CBU has published them (and only while they are still in the future). */
+    /**
+     * The finder's rate card (user's rule 12-14): tomorrow's official CBU rate once published, else our forecast,
+     * else today's official rate, so the card is always there. kind: next|fc|today; v = rate, d = change vs today.
+     */
+    public function rateCard(): array
+    {
+        $c = $this->data['cbu']['USD'] ?? null;
+        if (!$c) return [];
+        $today = $c['rate'] / max(1, $c['nominal']);
+        if ($nx = $this->cbuNext()) {
+            $r = $nx['USD']['rate'] / max(1, $nx['USD']['nominal'] ?? 1);
+            return ['kind' => 'next', 'v' => $r, 'd' => round($r - $today, 2), 'date' => $nx['USD']['date'], 'dec' => 2];
+        }
+        if ($fc = $this->forecast()) return $fc + ['kind' => 'fc', 'dec' => 0];
+        return ['kind' => 'today', 'v' => $today, 'd' => (float) ($c['diff'] ?? 0), 'date' => (string) $c['date'], 'dec' => 2];
+    }
+
     public function cbuNext(): array
     {
         $next = $this->data['cbu_next'] ?? null;

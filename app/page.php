@@ -236,12 +236,12 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
             </div>
           </div>
           <div class="quick" id="f-quick" aria-label="<?= $view->e($t['quick']) ?>"></div>
-<?php $fc = $view->forecast(); if ($fc): ?>
-        <div class="fcast fcast--in" role="note">
-          <span class="fcast__ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M3 17l6-6 4 4 8-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 7h6v6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          <span class="fcast__t"><small><?= $view->e(sprintf($t['fc_cap_on'], preg_replace('/,?\s*\d{4}\s*$/u', '', $view->dateLong($fc['date'])))) ?></small>
-            <b>USD ≈ <?= $view->num($fc['v'], 0) ?></b> <em class="<?= $fc['d'] > 0 ? 'up' : ($fc['d'] < 0 ? 'down' : '') ?>"><?= $fc['d'] > 0 ? '▲ +' . $view->num($fc['d'], 0) : ($fc['d'] < 0 ? '▼ −' . $view->num(abs($fc['d']), 0) : $view->e($t['fc_flat'])) ?></em></span>
-          <span class="fcast__s"><?= $view->e($t['fc_src_' . $fc['src']] ?? '') ?></span>
+<?php $rc = $view->rateCard(); if ($rc): $rcd = preg_replace('/,?\s*\d{4}\s*$/u', '', $view->dateLong($rc['date'])); ?>
+        <div class="fcast fcast--in fcast--<?= $rc['kind'] ?>" role="note">
+          <span class="fcast__ic" aria-hidden="true"><?php if ($rc['kind'] === 'fc'): ?><svg viewBox="0 0 24 24" width="20" height="20"><path d="M3 17l6-6 4 4 8-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 7h6v6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><?php else: ?><svg viewBox="0 0 24 24" width="20" height="20"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><?php endif; ?></span>
+          <span class="fcast__t"><small><?= $view->e(sprintf($t[$rc['kind'] === 'fc' ? 'fc_cap_on' : 'rc_cap_on'], $rcd)) ?></small>
+            <b>USD <?= $rc['kind'] === 'fc' ? '≈ ' : '' ?><?= $view->num($rc['v'], $rc['dec']) ?></b> <em class="<?= $rc['d'] > 0 ? 'up' : ($rc['d'] < 0 ? 'down' : '') ?>"><?= $rc['d'] > 0 ? '▲ +' . $view->num($rc['d'], $rc['dec']) : ($rc['d'] < 0 ? '▼ −' . $view->num(abs($rc['d']), $rc['dec']) : $view->e($t['fc_flat'])) ?></em></span>
+          <span class="fcast__s"><?= $view->e($rc['kind'] === 'fc' ? ($t['fc_src_' . $rc['src']] ?? '') : $t['rc_src']) ?></span>
         </div>
         <?php endif; ?>
         </div>
