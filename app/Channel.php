@@ -53,6 +53,12 @@ final class Channel
         return $s;
     }
 
+    /** Saturday or Sunday in Tashkent: one short post a day, no alerts/forecast/CBU-tomorrow posts (user's rule 12-14). */
+    public static function weekend(?int $now = null): bool
+    {
+        return (int) (new DateTimeImmutable('@' . ($now ?? time())))->setTimezone(new DateTimeZone('Asia/Tashkent'))->format('N') >= 6;
+    }
+
     public function save(array $s): void { $this->store->save($s, 'channel'); }
 
     public static function gdReady(): bool { return function_exists('imagettftext') && function_exists('imagepng'); }
@@ -617,7 +623,13 @@ final class Channel
         $now ??= time();
         $day = (new DateTimeImmutable('@' . $now))->setTimezone($tz)->format('Y-m-d');
         $done = [];
-        foreach ($s['schedule'] as $item) {
+        $items = $s['schedule'];
+        if (self::weekend($now)) {
+            // weekends: only one short post (USD top-5 picture) at the first scheduled time
+            usort($items, fn($a, $b) => strcmp($a['time'], $b['time']));
+            $items = [['time' => $items[0]['time'], 'kind' => 'top', 'ccy' => 'USD']];
+        }
+        foreach ($items as $item) {
             $at = DateTimeImmutable::createFromFormat('Y-m-d H:i', $day . ' ' . $item['time'], $tz);
             if (!$at) continue;
             $key = $day . ' ' . $item['time'] . ' ' . $item['kind'] . ' ' . ($item['ccy'] ?? '');
@@ -711,7 +723,7 @@ final class Channel
     public function runCbuNext(?int $now = null): ?string
     {
         $s = $this->settings();
-        if (empty($s['next_on']) || !array_filter($s['chats'])) return null;
+        if (empty($s['next_on']) || !array_filter($s['chats']) || self::weekend($now)) return null;
         $next = $this->view('ru')->cbuNext();
         $date = $next['USD']['date'] ?? '';
         if ($date === '') return null;
@@ -796,6 +808,7 @@ final class Channel
         $s = $this->settings();
         if (empty($s['fc_on']) || !array_filter($s['chats'])) return null;
         $now ??= time();
+        if (self::weekend($now)) return null;
         $tz = new DateTimeZone('Asia/Tashkent');
         $local = (new DateTimeImmutable('@' . $now))->setTimezone($tz);
         $day = $local->format('Y-m-d');
@@ -812,7 +825,10 @@ final class Channel
         } else {
             $alert = (int) ($s['alert_last'] ?? 0);
             $alerted = $alert && (new DateTimeImmutable('@' . $alert))->setTimezone($tz)->format('Y-m-d') === $day;
-            if ($alerted ? $now - $alert < 300 : $local->format('H:i') < ($s['fc_after'] ?: '13:00')) return null;
+            // weekday morning: a forecast from the exchange's opening that is ready by 10:30 goes out at once
+            // (user's rule 12-14); otherwise 5-10 min after the first alert, or from fc_after
+            $early = in_array($st['src'] ?? '', ['open', 'wavg'], true) && $local->format('H:i') <= '10:30';
+            if (!$early && ($alerted ? $now - $alert < 300 : $local->format('H:i') < ($s['fc_after'] ?: '13:00'))) return null;
         }
         $n = 0;
         foreach ($s['chats'] as $lang => $chat) {
@@ -883,7 +899,7 @@ final class Channel
         $cur = $this->usdSnapshot();
         $base = $s['alert_base'] ?? [];
         $hour = (int) $local->format('G');
-        if (empty($base['q']) || ($base['day'] ?? '') !== $day || $local->format('H:i') < self::alertStart($s) || $local->format('H:i') > '18:05') { // until the 18:00 run (user's choice)
+        if (self::weekend($now) || empty($base['q']) || ($base['day'] ?? '') !== $day || $local->format('H:i') < self::alertStart($s) || $local->format('H:i') > '18:05') { // until the 18:00 run (user's choice)
             // a new day, the night, or the banks' morning repricing before the first morning post:
             // keep counting from the current rates (morning rates are covered by that post)
             $s['alert_base'] = ['day' => $day, 'q' => $cur, 'at' => $now];
