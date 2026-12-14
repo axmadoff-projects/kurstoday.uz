@@ -82,6 +82,7 @@ $pageCcy = isset($PAGE_CCY) && in_array($PAGE_CCY, $config['currencies'], true) 
 $store = new Store($config['storage']);
 $config['settings'] = Site::settings($config, $store);
 $data = Site::applyOverrides($store->load() ?? [], $store->load('overrides'));
+$data['forecast'] = $store->load('forecast') ?? []; // own forecast of tomorrow's CBU rate (cron/cbu-next.php)
 
 $view = new View($lang, $i18n[$lang], $config, $data, $store->load('history') ?? [], $pageCcy);
 

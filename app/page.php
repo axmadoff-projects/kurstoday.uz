@@ -207,6 +207,14 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
           <li><i class="hstat__g"></i><?= $view->e($t['stat_buy']) ?> <?= $first ?> <b class="c-green" data-count="<?= $usd['buy'] ?? 0 ?>"><?= $view->rate((float) ($usd['buy'] ?? 0)) ?></b></li>
         </ul>
         <?php endif; ?>
+<?php $fc = $view->forecast(); if ($fc): ?>
+        <div class="fcast" role="note">
+          <span class="fcast__ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M3 17l6-6 4 4 8-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 7h6v6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span class="fcast__t"><small><?= $view->e($t['fc_cap']) ?> · <?= $view->e($view->dateLong($fc['date'])) ?></small>
+            <b>USD ≈ <?= $view->num($fc['v'], 0) ?></b> <em class="<?= $fc['d'] > 0 ? 'up' : ($fc['d'] < 0 ? 'down' : '') ?>"><?= $fc['d'] > 0 ? '▲ +' . $view->num($fc['d'], 0) : ($fc['d'] < 0 ? '▼ −' . $view->num(abs($fc['d']), 0) : $view->e($t['fc_flat'])) ?></em></span>
+          <span class="fcast__s"><?= $view->e($t['fc_src_' . $fc['src']] ?? '') ?><br><?= $view->e($t['fc_note']) ?></span>
+        </div>
+        <?php endif; ?>
         <?php if (!$view->data): ?>
           <p class="notice"><?= $view->e($t['no_data']) ?></p>
         <?php elseif ($view->isStale()): ?>
@@ -353,6 +361,8 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
         <p class="block__sub"><?= $view->e($t['cbu_lead']) ?> <?= $view->e($view->dateLong($today)) ?>.</p>
         <?php $nx = $view->cbuNext(); if ($nx && isset($cbu['USD'])): $nd = round($nx['USD']['rate'] - $cbu['USD']['rate'], 2); ?>
         <p class="cbu__next"><?= $view->e(strtr($t['ai_next_cap'], ['{date}' => $view->dateLong($nx['USD']['date'])])) ?>: <b>USD <?= $view->num($nx['USD']['rate'], 2) ?></b> <span class="<?= $nd > 0 ? 'up' : ($nd < 0 ? 'down' : '') ?>"><?= $nd > 0 ? '▲ +' : ($nd < 0 ? '▼ −' : '') ?><?= $view->num(abs($nd), 2) ?></span></p>
+        <?php elseif ($fc = $view->forecast()): ?>
+        <p class="cbu__next cbu__next--fc"><?= $view->e($t['fc_cap']) ?>: <b>USD ≈ <?= $view->num($fc['v'], 0) ?></b> <span class="<?= $fc['d'] > 0 ? 'up' : ($fc['d'] < 0 ? 'down' : '') ?>"><?= $fc['d'] > 0 ? '▲ +' . $view->num($fc['d'], 0) : ($fc['d'] < 0 ? '▼ −' . $view->num(abs($fc['d']), 0) : $view->e($t['fc_flat'])) ?></span> <small><?= $view->e($t['fc_src_' . $fc['src']] ?? '') ?></small></p>
         <?php endif; ?>
       </div>
     </div>

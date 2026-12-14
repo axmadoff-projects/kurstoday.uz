@@ -699,8 +699,8 @@ final class Channel
         $r = $next['USD']['rate'] / max(1, $next['USD']['nominal']);
         $diff = abs(round($r - (float) $s['fc_val'], 2));
         return "\n\n🎯 " . ($lang === 'ru'
-            ? 'Наш прогноз был ' . self::rate(round((float) $s['fc_val'], 2)) . ($diff < 0.5 ? ': совпал.' : ', разница ' . self::rate($diff) . ' сум.')
-            : 'Bizning prognoz ' . self::rate(round((float) $s['fc_val'], 2)) . ' edi' . ($diff < 0.5 ? ': töğri çiqdi.' : ', farq ' . self::rate($diff) . ' söm.'));
+            ? 'Наш прогноз был ' . self::rate(round((float) $s['fc_val'])) . ($diff < 0.5 ? ': совпал.' : ', разница ' . self::rate($diff) . ' сум.')
+            : 'Bizning prognoz ' . self::rate(round((float) $s['fc_val'])) . ' edi' . ($diff < 0.5 ? ': töğri çiqdi.' : ', farq ' . self::rate($diff) . ' söm.'));
     }
 
     /** From cron: posts tomorrow's CBU rate once, as soon as the CBU has published it (until 22:00). */
@@ -755,8 +755,8 @@ final class Channel
         $ru = $lang === 'ru';
         $h = fn($x) => htmlspecialchars((string) $x, ENT_NOQUOTES);
         $today = $t['rate'] / max(1, $t['nominal']);
-        $pred = (float) $st['pred'];
-        $d = round($pred - $today, 2);
+        $pred = round((float) $st['pred']); // whole sums in posts (user's wish): 12 193,33 -> 12 193, +7,56 -> +8
+        $d = round((float) $st['pred'] - $today);
         $dt = (new DateTimeImmutable(($st['day'] ?: 'today') . ' 12:00', new DateTimeZone('Asia/Tashkent')))->modify('+1 day');
         $months = self::L($lang)['months'];
         $date = $dt->format('j') . ($ru ? ' ' : '-') . $months[(int) $dt->format('n') - 1];
@@ -765,9 +765,9 @@ final class Channel
         $out = ($was !== null
                 ? '🔄 <b>' . ($ru ? 'Уточнение прогноза курса ЦБ на завтра, ' . $date : 'Ertangi MB kursi prognozi aniqlaştirildi, ' . $date) . "</b>\n\n"
                 : '🔮 <b>' . ($ru ? 'Прогноз курса ЦБ на завтра, ' . $date : 'Ertangi MB kursi prognozi, ' . $date) . "</b>\n\n")
-            . '🇺🇸 ' . ($ru ? 'Доллар' : 'Dollar') . ': <b>≈ ' . self::rate(round($pred, 2)) . '</b> ' . (self::arrow($d) ?: ($ru ? 'без изменений' : 'özgarişsiz'))
+            . '🇺🇸 ' . ($ru ? 'Доллар' : 'Dollar') . ': <b>≈ ' . self::rate($pred) . '</b> ' . (self::arrow($d) ?: ($ru ? 'без изменений' : 'özgarişsiz'))
             . ' (' . ($ru ? 'сегодня ' : 'bugun ') . self::rate(round($today, 2)) . ")\n"
-            . ($was !== null ? ($ru ? 'Прежний прогноз: ' : 'Avvalgi prognoz: ') . self::rate(round($was, 2)) . "\n" : '') . "\n"
+            . ($was !== null ? ($ru ? 'Прежний прогноз: ' : 'Avvalgi prognoz: ') . self::rate(round($was)) . "\n" : '') . "\n"
             . (abs($d) < 1
                 ? ($ru ? '➖ Курс доллара, по прогнозу, почти не изменится.' : '➖ Prognozga köra, dollar kursi deyarli özgarmaydi.')
                 : ($d > 0

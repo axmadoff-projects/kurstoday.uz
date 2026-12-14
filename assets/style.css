@@ -1709,3 +1709,20 @@ a.bt__r span:first-child { color: var(--blue); font-weight: 700; }
 @media (max-width: 720px) { .mp__kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 720px) { .mp__grid { grid-template-columns: minmax(0, 1fr); } #mp-feed { height: 220px; } }
 @media (prefers-reduced-motion: reduce) { .mp__k { opacity: 1 !important; transform: none !important; } .mp__live i { animation: none; } }
+
+/* Own forecast of tomorrow's CBU rate (hero card + CBU block line), 12-14 */
+.fcast { display: flex; align-items: center; gap: 14px; margin: 4px 0 12px; padding: 12px 16px; border-radius: 16px; max-width: 640px;
+  background: linear-gradient(100deg, var(--blue-soft), #fff 70%); border: 1px solid #d6e2ff; position: relative; overflow: hidden; }
+.fcast::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.7) 50%, transparent 60%); transform: translateX(-100%); animation: fcSweep 6s ease-in-out 1s infinite; pointer-events: none; }
+@keyframes fcSweep { 0%, 70% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+.fcast__ic { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--blue); color: #fff; box-shadow: 0 6px 16px -6px rgba(22,82,240,.6); }
+.fcast__t { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; }
+.fcast__t small { flex-basis: 100%; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.fcast__t b { font-size: 22px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.fcast__t em { font-style: normal; font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.fcast__t em.up { color: var(--green); } .fcast__t em.down { color: #d43c3c; }
+.fcast__s { margin-left: auto; font-size: 12px; color: var(--muted); text-align: right; line-height: 1.4; }
+.cbu__next--fc { background: #fff; border: 1px dashed #b9cbff; }
+.cbu__next small { color: var(--muted); font-size: 12.5px; }
+@media (max-width: 600px) { .fcast { padding: 10px 12px; gap: 10px; margin: 0 0 10px; } .fcast__ic { width: 34px; height: 34px; } .fcast__t b { font-size: 19px; } .fcast__s { display: none; } }
+@media (prefers-reduced-motion: reduce) { .fcast::after { animation: none; } }

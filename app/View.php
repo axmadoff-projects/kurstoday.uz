@@ -115,6 +115,22 @@ final class View
         return is_array($next) && $d > $today && $d > $local ? $next : [];
     }
 
+    /**
+     * Own forecast of tomorrow's CBU USD rate, rounded to whole sums (user's wish): ['v','d','src','date'] or [].
+     * Shown only for today's forecast and only until the CBU publishes the real rate.
+     */
+    public function forecast(): array
+    {
+        $f = $this->data['forecast'] ?? [];
+        $tz = new DateTimeZone('Asia/Tashkent');
+        $local = new DateTimeImmutable('now', $tz);
+        $c = $this->data['cbu']['USD'] ?? null;
+        if (empty($f['pred']) || ($f['day'] ?? '') !== $local->format('Y-m-d') || !$c || $this->cbuNext()) return [];
+        $today = $c['rate'] / max(1, $c['nominal']);
+        return ['v' => round((float) $f['pred']), 'd' => round((float) $f['pred'] - $today), 'src' => (string) ($f['src'] ?? 'model'),
+            'date' => $local->modify('+1 day')->format('Y-m-d')];
+    }
+
         public function cbuName(array $c): string
     {
         return $this->lang === 'ru' ? $c['name_ru'] : $c['name_uz'];
