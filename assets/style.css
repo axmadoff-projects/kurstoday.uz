@@ -1726,3 +1726,9 @@ a.bt__r span:first-child { color: var(--blue); font-weight: 700; }
 .cbu__next small { color: var(--muted); font-size: 12.5px; }
 @media (max-width: 600px) { .fcast { padding: 10px 12px; gap: 10px; margin: 0 0 10px; } .fcast__ic { width: 34px; height: 34px; } .fcast__t b { font-size: 19px; } .fcast__s { display: none; } }
 @media (prefers-reduced-motion: reduce) { .fcast::after { animation: none; } }
+/* forecast card inside the finder, under quick amounts (12-14 v2) */
+.finder.term:has(.fcast--in) { align-items: stretch; }
+.fcast--in { margin: auto 0 0; max-width: none; flex-wrap: wrap; row-gap: 6px; padding: 12px 14px; }
+.fcast--in .fcast__t { flex: 1 1 0; }
+.fcast--in .fcast__s { margin: 0; padding-left: 54px; flex-basis: 100%; text-align: left; font-size: 12px; }
+@media (max-width: 600px) { .fcast--in { margin: 0; } .fcast--in .fcast__s { display: none; } .fcast--in .fcast__t small { font-size: 11px; } }
