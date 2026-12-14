@@ -239,9 +239,9 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
 <?php $fc = $view->forecast(); if ($fc): ?>
         <div class="fcast fcast--in" role="note">
           <span class="fcast__ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M3 17l6-6 4 4 8-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 7h6v6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          <span class="fcast__t"><small><?= $view->e($t['fc_cap']) ?> · <?= $view->e($view->dateLong($fc['date'])) ?></small>
+          <span class="fcast__t"><small><?= $view->e($t['fc_cap']) ?> · <?= $view->e(preg_replace('/,?\s*\d{4}\s*$/u', '', $view->dateLong($fc['date']))) ?></small>
             <b>USD ≈ <?= $view->num($fc['v'], 0) ?></b> <em class="<?= $fc['d'] > 0 ? 'up' : ($fc['d'] < 0 ? 'down' : '') ?>"><?= $fc['d'] > 0 ? '▲ +' . $view->num($fc['d'], 0) : ($fc['d'] < 0 ? '▼ −' . $view->num(abs($fc['d']), 0) : $view->e($t['fc_flat'])) ?></em></span>
-          <span class="fcast__s"><?= $view->e($t['fc_src_' . $fc['src']] ?? '') ?> · <?= $view->e($t['fc_note']) ?></span>
+          <span class="fcast__s"><?= $view->e($t['fc_src_' . $fc['src']] ?? '') ?></span>
         </div>
         <?php endif; ?>
         </div>

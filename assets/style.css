@@ -1726,9 +1726,20 @@ a.bt__r span:first-child { color: var(--blue); font-weight: 700; }
 .cbu__next small { color: var(--muted); font-size: 12.5px; }
 @media (max-width: 600px) { .fcast { padding: 10px 12px; gap: 10px; margin: 0 0 10px; } .fcast__ic { width: 34px; height: 34px; } .fcast__t b { font-size: 19px; } .fcast__s { display: none; } }
 @media (prefers-reduced-motion: reduce) { .fcast::after { animation: none; } }
-/* forecast card inside the finder, under quick amounts (12-14 v2) */
-.finder.term:has(.fcast--in) { align-items: stretch; }
-.fcast--in { margin: auto 0 0; max-width: none; flex-wrap: wrap; row-gap: 6px; padding: 12px 14px; }
+/* forecast card inside the finder, under quick amounts (12-14 v3: symmetric with the best-bank card) */
+@media (min-width: 821px) {
+  .finder.term:has(.fcast--in) { align-items: stretch; }
+  .finder.term:has(.fcast--in) .term__out { justify-content: space-between; }
+  .finder.term:has(.fcast--in) .term__out > .win { margin-top: 0; }
+  .finder.term:has(.fcast--in) #f-alt { margin-top: 8px; }
+  .finder.term .fcast--in { flex: 1 0 auto; margin: 0; }
+}
+.fcast--in { margin: auto 0 0; max-width: none; border-radius: 14px; padding: 12px 16px 12px 19px; gap: 12px;
+  background: linear-gradient(180deg, #f3f7ff, #fff 70%); border: 1px solid #cfe0ff; }
+.fcast--in::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--blue); }
+.fcast--in::after { display: none; }
+.fcast--in .fcast__ic { width: 36px; height: 36px; border-radius: 10px; box-shadow: none; }
 .fcast--in .fcast__t { flex: 1 1 0; }
-.fcast--in .fcast__s { margin: 0; padding-left: 54px; flex-basis: 100%; text-align: left; font-size: 12px; }
-@media (max-width: 600px) { .fcast--in { margin: 0; } .fcast--in .fcast__s { display: none; } .fcast--in .fcast__t small { font-size: 11px; } }
+.fcast--in .fcast__t small { font-size: 11.5px; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcast--in .fcast__s { margin: 0 0 0 auto; align-self: center; text-align: right; font-size: 12px; max-width: 150px; }
+@media (max-width: 600px) { .fcast--in { margin: 0; padding: 10px 12px 10px 15px; } .fcast--in .fcast__s { display: none; } .fcast--in .fcast__t small { font-size: 11px; white-space: normal; } }
