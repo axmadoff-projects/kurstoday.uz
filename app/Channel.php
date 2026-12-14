@@ -693,11 +693,10 @@ final class Channel
         $out .= "\n" . (abs($usdD) < 1
             ? ($ru ? '➖ Курс доллара почти не меняется.' : '➖ Dollar kursi deyarli özgarmaydi.')
             : ($usdD > 0
-                ? ($ru ? '⬆️ <b>Ожидается повышение курса доллара на +' . $abs . ' сум.</b> Банки обычно поднимают курсы следом, утром: купить выгоднее сегодня.'
-                       : '⬆️ <b>Dollar kursi +' . $abs . ' sömga oşişi kutilmoqda.</b> Banklar odatda ertalab kurslarni oşiradi: bugun sotib olgan ma’qul.')
-                : ($ru ? '⬇️ <b>Ожидается снижение курса доллара на −' . $abs . ' сум.</b> Банки обычно снижают курсы следом: продать выгоднее сегодня.'
-                       : '⬇️ <b>Dollar kursi −' . $abs . ' sömga pasayişi kutilmoqda.</b> Banklar odatda kurslarni pasaytiradi: bugun sotgan ma’qul.')))
-            . $this->fcCompare($lang, $next)
+                ? ($ru ? '⬆️ <b>Ожидается повышение курса доллара на +' . $abs . ' сум.</b>'
+                       : '⬆️ <b>Dollar kursi +' . $abs . ' sömga oşişi kutilmoqda.</b>')
+                : ($ru ? '⬇️ <b>Ожидается снижение курса доллара на −' . $abs . ' сум.</b>'
+                       : '⬇️ <b>Dollar kursi −' . $abs . ' sömga pasayişi kutilmoqda.</b>')))
             . "\n\n📊 <a href=\"" . $this->site($lang, 'usd/') . '">' . $h($ru ? 'Курсы всех банков сейчас' : 'Barça banklar kurslari hozir') . "</a>\n" . $this->subLine($lang);
         return $out;
     }
