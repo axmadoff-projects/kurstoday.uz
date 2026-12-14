@@ -249,13 +249,13 @@ try {
     if ($nd = Channel::fromConfig($config)->runCbuNext()) {
         echo "[$now] channel: posted CBU rate for $nd\n";
     }
+    // the forecast goes first; rate-change alerts only after it (user's rule 12-14)
+    if ($p = Channel::fromConfig($config)->runForecast()) {
+        echo "[$now] channel: forecast posted ($p)\n";
+    }
     $changed = Channel::fromConfig($config)->runAlerts();
     if ($changed) {
         echo "[$now] channel: USD changed in $changed banks, alert posted\n";
-    }
-    // the forecast goes right after the day's first alert (user's rule)
-    if ($p = Channel::fromConfig($config)->runForecast()) {
-        echo "[$now] channel: forecast posted ($p)\n";
     }
 } catch (Throwable $e) {
     fwrite(STDERR, "[$now] channel: " . $e->getMessage() . "\n");

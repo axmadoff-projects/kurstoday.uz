@@ -43,7 +43,7 @@ final class Channel
 
     public function settings(): array
     {
-        $s = ($this->store->load('channel') ?? []) + ['chat' => '', 'lang' => 'ru', 'on' => false, 'schedule' => [], 'sent' => [], 'last' => null, 'alert_on' => true, 'alert_min' => 5, 'next_on' => true, 'next_sent' => '', 'next_sig' => '', 'next_upd' => 0, 'fc_on' => true, 'fc_after' => '13:00', 'fc_sent' => '', 'fc_val' => null, 'fc_src' => '', 'fc_upd' => 0];
+        $s = ($this->store->load('channel') ?? []) + ['chat' => '', 'lang' => 'ru', 'on' => false, 'schedule' => [], 'sent' => [], 'last' => null, 'alert_on' => true, 'alert_min' => 5, 'next_on' => true, 'next_sent' => '', 'next_sig' => '', 'next_upd' => 0, 'fc_on' => true, 'fc_after' => '13:00', 'fc_sent' => '', 'fc_val' => null, 'fc_src' => '', 'fc_upd' => 0, 'fc_at' => 0];
         // One channel per language; older settings had a single channel with one language.
         $s['chats'] = ($s['chats'] ?? []) + ['uz' => '', 'ru' => ''];
         if ($s['chat'] !== '' && $s['chats']['uz'] === '' && $s['chats']['ru'] === '') {
@@ -781,18 +781,10 @@ final class Channel
             . ' (' . ($ru ? 'сегодня ' : 'bugun ') . self::rate(round($today, 2)) . ")\n"
             . ($was !== null ? ($ru ? 'Прежний прогноз: ' : 'Avvalgi prognoz: ') . self::rate(round($was)) . "\n" : '') . "\n"
             . (abs($d) < 1
-                ? ($ru ? '➖ Курс доллара, по прогнозу, почти не изменится.' : '➖ Prognozga köra, dollar kursi deyarli özgarmaydi.')
+                ? ($ru ? '➖ Курс почти не изменится.' : '➖ Kurs deyarli özgarmaydi.')
                 : ($d > 0
-                    ? ($ru ? '⬆️ <b>Ожидается повышение курса доллара примерно на +' . $abs . ' сум.</b> Банки обычно поднимают курсы следом: купить выгоднее сегодня.'
-                           : '⬆️ <b>Dollar kursi taxminan +' . $abs . ' sömga oşişi kutilmoqda.</b> Banklar odatda kurslarni oşiradi: bugun sotib olgan ma’qul.')
-                    : ($ru ? '⬇️ <b>Ожидается снижение курса доллара примерно на −' . $abs . ' сум.</b> Банки обычно снижают курсы следом: продать выгоднее сегодня.'
-                           : '⬇️ <b>Dollar kursi taxminan −' . $abs . ' sömga pasayişi kutilmoqda.</b> Banklar odatda kurslarni pasaytiradi: bugun sotgan ma’qul.')))
-            . "\n\nℹ️ " . (($st['src'] ?? '') === 'model'
-                ? ($ru ? 'Прогноз kurstoday.uz по динамике курса ЦБ и курсам банков за день.' : 'kurstoday.uz prognozi MB kursi dinamikasi va banklarning kunlik kurslari asosida.')
-                : '') . (($st['src'] ?? '') === 'model' ? '' : ($exact
-                ? ($ru ? 'Расчёт kurstoday.uz по итогам сегодняшних торгов на валютной бирже: от них ЦБ считает официальный курс.' : 'kurstoday.uz hisobi bugungi valyuta birjasi savdolari yakuniga asoslangan: MB rasmiy kursni şular asosida hisoblaydi.')
-                : ($ru ? 'Прогноз kurstoday.uz по утренним торгам на валютной бирже.' : 'kurstoday.uz prognozi valyuta birjasidagi ertalabki savdolar asosida.')))
-            . ' ' . ($ru ? 'В течение дня уточним прогноз, а официальный курс ЦБ пришлём, как только он выйдет.' : 'Kun davomida prognozni aniqlaştiramiz, rasmiy MB kursini esa çiqişi bilan yuboramiz.')
+                    ? ($ru ? '⬆️ Ожидается рост: купить выгоднее сегодня.' : '⬆️ Oşiş kutilmoqda: bugun sotib olgan ma’qul.')
+                    : ($ru ? '⬇️ Ожидается снижение: продать выгоднее сегодня.' : '⬇️ Pasayiş kutilmoqda: bugun sotgan ma’qul.')))
             . "\n\n📊 <a href=\"" . $this->site($lang, 'usd/') . '">' . $h($ru ? 'Курсы всех банков сейчас' : 'Barça banklar kurslari hozir') . "</a>\n" . $this->subLine($lang);
         return $out;
     }
@@ -823,12 +815,10 @@ final class Channel
             if ((int) $s['fc_upd'] >= 2 || ($rank[$st['src'] ?? ''] ?? 0) <= ($rank[$s['fc_src']] ?? 0) || abs(round($pred) - round((float) $s['fc_val'])) < 1) return null;
             $was = (float) $s['fc_val'];
         } else {
-            $alert = (int) ($s['alert_last'] ?? 0);
-            $alerted = $alert && (new DateTimeImmutable('@' . $alert))->setTimezone($tz)->format('Y-m-d') === $day;
-            // weekday morning: a forecast from the exchange's opening that is ready by 10:30 goes out at once
-            // (user's rule 12-14); otherwise 5-10 min after the first alert, or from fc_after
-            $early = in_array($st['src'] ?? '', ['open', 'wavg'], true) && $local->format('H:i') <= '10:30';
-            if (!$early && ($alerted ? $now - $alert < 300 : $local->format('H:i') < ($s['fc_after'] ?: '13:00'))) return null;
+            // first post: as soon as there is an exchange-based forecast (any time of day), else the model's at fc_after.
+            // Rate-change alerts wait for this post (user's rule 12-14).
+            $exch = in_array($st['src'] ?? '', ['open', 'wavg'], true);
+            if (!$exch && $local->format('H:i') < ($s['fc_after'] ?: '13:00')) return null;
         }
         $n = 0;
         foreach ($s['chats'] as $lang => $chat) {
@@ -842,6 +832,7 @@ final class Channel
         }
         $s = $this->settings();
         $s['fc_upd'] = $was === null ? 0 : (int) $s['fc_upd'] + 1;
+        if ($was === null) $s['fc_at'] = $now;
         $s['fc_sent'] = $day;
         $s['fc_val'] = $pred;
         $s['fc_src'] = (string) ($st['src'] ?? '');
@@ -851,6 +842,20 @@ final class Channel
     }
 
     // ---------- rate change alerts ----------
+
+    /**
+     * True when alerts may go: the forecast post went out today at least 5 minutes ago, or forecasts are off,
+     * or there is no forecast at all today and it is past fc_after (so a broken source never silences alerts).
+     */
+    private function forecastDone(array $s, DateTimeImmutable $local, int $now): bool
+    {
+        if (empty($s['fc_on'])) return true;
+        $day = $local->format('Y-m-d');
+        if ($s['fc_sent'] === $day) return $now - (int) ($s['fc_at'] ?? 0) >= 300;
+        $st = $this->store->load('forecast') ?? [];
+        $has = ($st['day'] ?? '') === $day && !empty($st['pred']);
+        return !$has && $local->format('H:i') >= ($s['fc_after'] ?: '13:00');
+    }
 
     /** USD quotes now: slug => [buy, sell]. */
     private function usdSnapshot(): array
@@ -914,6 +919,9 @@ final class Channel
             }
         }
         $min = max(1, (int) ($s['alert_min'] ?? 5));
+        if (!$this->forecastDone($s, $local, $now)) {
+            return null; // alerts only after the day's forecast post (user's rule 12-14); base keeps counting
+        }
         if (count($changed) < $min) {
             return null;
         }

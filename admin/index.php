@@ -1051,7 +1051,7 @@ function pageChannel(Channel $chn, Support $sup, string $csrf): void
       <section class="card form">
       <?php $ap = $chn->alertPreview(array_key_first(array_filter($s['chats'])) ?: 'ru'); ?>
       <h2>Уведомления об изменении курса</h2>
-        <p class="muted">С <?= Channel::alertStart($s) ?> (после утренней серии) до 18:00: если курс доллара с последнего поста поменялся хотя бы в N банках, уходит текстовый пост «было → стало». В субботу и воскресенье только один короткий пост (топ-5 по доллару) в первое время расписания; уведомлений, прогноза и поста «курс ЦБ на завтра» нет. Сейчас изменился в <?= (int) $ap['count'] ?> банк(ах).</p>
+        <p class="muted">С <?= Channel::alertStart($s) ?> (после утренней серии и не раньше чем через 5 минут после поста с прогнозом) до 18:00: если курс доллара с последнего поста поменялся хотя бы в N банках, уходит текстовый пост «было → стало». В субботу и воскресенье только один короткий пост (топ-5 по доллару) в первое время расписания; уведомлений, прогноза и поста «курс ЦБ на завтра» нет. Сейчас изменился в <?= (int) $ap['count'] ?> банк(ах).</p>
         <label class="row-sw"><span class="sw"><input type="checkbox" name="alert_on" value="1"<?= !empty($s['alert_on']) ? ' checked' : '' ?>><i></i></span> Публиковать автоматически</label>
         <label>Минимум банков с изменением<input class="in" type="number" name="alert_min" min="2" max="30" value="<?= (int) $s['alert_min'] ?>" style="max-width:120px"></label>
         <details class="more"><summary>Как выглядит пост<?= $ap['sample'] ? ' (пример)' : '' ?></summary><div class="post__txt"><?= strip_tags($ap['text'], '<b><i><a>') ?></div></details>
@@ -1067,11 +1067,11 @@ function pageChannel(Channel $chn, Support $sup, string $csrf): void
       <section class="card form">
       <?php $fst = $store->load('forecast') ?? []; $fx = $chn->forecastText(array_key_first(array_filter($s['chats'])) ?: 'ru', $fst); ?>
       <h2>Прогноз курса ЦБ на завтра</h2>
-        <p class="muted">Свой прогноз в рабочие дни: модель по динамике курса ЦБ и банков, затем аукцион открытия на бирже УзРВБ, затем итог торгов (от него ЦБ считает официальный курс). Если прогноз по бирже готов до 10:30, первый пост уходит сразу; иначе через 5–10 минут после первого уведомления об изменении курса доллара (если уведомления не было, в указанное время), потом до 2 постов «Уточнение прогноза» при более точных данных. Когда ЦБ объявит курс, его пост сравнит с нашим прогнозом.
+        <p class="muted">Свой прогноз в рабочие дни: модель по динамике курса ЦБ и банков, затем аукцион открытия на бирже УзРВБ, затем итог торгов (от него ЦБ считает официальный курс). Первый пост уходит сразу, как только есть прогноз по бирже (обычно около 10:00); если данных биржи нет, по модели в указанное время. Уведомления об изменении курса ждут этот пост, потом до 2 постов «Уточнение прогноза» при более точных данных. Когда ЦБ объявит курс, его пост сравнит с нашим прогнозом.
         <?php if (!empty($fst['pred'])): ?> Сегодня: <b><?= h((string) $fst['pred']) ?></b> (<?= ['wavg' => 'итог торгов', 'open' => 'аукцион открытия' . (!empty($fst['bias']) ? ', поправка ' . h((string) $fst['bias']) : ''), 'model' => 'модель'][$fst['src'] ?? ''] ?? '' ?>).<?php endif; ?>
         <?= $s['fc_sent'] ? ' Последний пост: ' . h($s['fc_sent']) . '.' : '' ?></p>
         <label class="row-sw"><span class="sw"><input type="checkbox" name="fc_on" value="1"<?= !empty($s['fc_on']) ? ' checked' : '' ?>><i></i></span> Публиковать автоматически</label>
-        <label>Если уведомлений не было, публиковать в<input class="in" type="time" name="fc_after" value="<?= h($s['fc_after'] ?: '13:00') ?>" style="max-width:140px"></label>
+        <label>Если данных биржи нет, публиковать в<input class="in" type="time" name="fc_after" value="<?= h($s['fc_after'] ?: '13:00') ?>" style="max-width:140px"></label>
         <?php if ($fx !== ''): ?><details class="more"><summary>Как выглядит пост</summary><div class="post__txt"><?= strip_tags($fx, '<b><i><a>') ?></div></details>
         <?php else: ?><p class="muted">Прогноза на сегодня пока нет: биржа торгует по рабочим дням, данные появляются после 10:00.</p><?php endif; ?>
       </section>
