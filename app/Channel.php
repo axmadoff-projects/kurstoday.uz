@@ -811,6 +811,7 @@ final class Channel
         $rank = ['model' => 1, 'open' => 2, 'wavg' => 3];
         $was = null;
         if ($s['fc_sent'] === $day) {
+            return null; // one forecast post a day: "update" posts dropped (user 12-17: the exchange result comes after the CBU)
             if ((int) $s['fc_upd'] >= 2 || ($rank[$st['src'] ?? ''] ?? 0) <= ($rank[$s['fc_src']] ?? 0) || abs(round($pred) - round((float) $s['fc_val'])) < 1) return null;
             $was = (float) $s['fc_val'];
         } else {
