@@ -412,8 +412,10 @@ $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?
       <div class="mp__ctl">
         <div class="pills pills--sm" id="mp-ccy" role="radiogroup" aria-label="<?= $view->e($t['ai_title']) ?>"></div>
         <div class="pills pills--sm" id="mp-range" role="radiogroup">
-          <button type="button" role="radio" aria-checked="true" data-r="day"><?= $view->e($t['mp_today']) ?></button>
-          <button type="button" role="radio" aria-checked="false" data-r="week"><?= $view->e($t['mp_week']) ?></button>
+          <button type="button" role="radio" aria-checked="false" data-r="day"><?= $view->e($t['mp_today']) ?></button>
+          <button type="button" role="radio" aria-checked="true" data-r="7"><?= $view->e($t['mp_week']) ?></button>
+          <button type="button" role="radio" aria-checked="false" data-r="14"><?= $view->e($t['mp_2w']) ?></button>
+          <button type="button" role="radio" aria-checked="false" data-r="30"><?= $view->e($t['mp_month']) ?></button>
         </div>
         <div class="seg seg--sm js-mode" role="radiogroup">
           <span class="seg__thumb" aria-hidden="true"></span>

@@ -603,21 +603,23 @@
   })();
 
   // ---------- market pulse (analytics v5): how bank rates moved today / over 7 days ----------
-  var MP = { ccy: null, pick: false, range: 'day', data: {}, live: false, key: '' };
+  var MP = { ccy: null, pick: false, range: '7', data: {}, live: false, key: '' };
   var TZ = 5 * 3600; // Asia/Tashkent
   function mpHM(t) { var d = new Date((t + TZ) * 1000); return ('0' + d.getUTCHours()).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2); }
   function mpDay(t) { var d = new Date((t + TZ) * 1000); return d.getUTCDate() + ' ' + ((D.months || [])[d.getUTCMonth()] || ''); }
   function mpShort(t) { var d = new Date((t + TZ) * 1000); return ('0' + d.getUTCDate()).slice(-2) + '.' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + ' ' + mpHM(t); }
+  function mpDays() { return MP.range === 'day' ? 7 : +MP.range; }
   function mpLoad(ccy) {
-    if (!MP.data[ccy]) MP.data[ccy] = fetch('/api/bank-history.php?ccy=' + ccy).then(function (r) { return r.json(); })
-      .catch(function () { delete MP.data[ccy]; return { banks: {} }; });
-    return MP.data[ccy];
+    var d = mpDays(), key = ccy + '|' + d;
+    if (!MP.data[key]) MP.data[key] = fetch('/api/bank-history.php?ccy=' + ccy + '&days=' + d).then(function (r) { return r.json(); })
+      .catch(function () { delete MP.data[key]; return { banks: {} }; });
+    return MP.data[key];
   }
   // Bank's value (index k of [t, buy, sell]) in effect at time t.
   function mpAt(rows, t, k) { var v = null; for (var i = 0; i < rows.length && rows[i][0] <= t; i++) v = rows[i][k]; return v; }
   function mpCalc(h, ccy) {
     var now = h.now || Math.floor(Date.now() / 1000), k = S.mode === 'buy' ? 2 : 1, low = S.mode === 'buy';
-    var day0 = Math.floor((now + TZ) / 86400) * 86400 - TZ, from = MP.range === 'week' ? now - 7 * 86400 : day0 + 7 * 3600;
+    var day0 = Math.floor((now + TZ) / 86400) * 86400 - TZ, from = MP.range !== 'day' ? now - mpDays() * 86400 : day0 + 7 * 3600;
     if (now - from < 2 * 3600) from = now - 12 * 3600;
     var first = Infinity; Object.keys(h.banks || {}).forEach(function (s) { var r = h.banks[s]; if (r.length > 1) first = Math.min(first, r[1][0]); else if (r.length) first = Math.min(first, r[0][0]); });
     if (first < now - 3600 && first > from) from = first;
@@ -655,7 +657,7 @@
     var act = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a] || names[a].localeCompare(names[b]); })[0];
     return { now: now, from: from, pts: pts, ev: ev, cnt: cnt, act: act, names: names, peak: peak, total: banks.length, cbu: cbu, low: low };
   }
-  function mpTime(t, from) { return MP.range === 'week' ? mpDay(t) + ', ' + mpHM(t) : mpHM(t); }
+  function mpTime(t, from) { return MP.range !== 'day' ? mpDay(t) + ', ' + mpHM(t) : mpHM(t); }
   function mpDraw(c, anim) {
     var plot = $('mp-plot'), svg = $('mp-svg'); if (!plot || !svg) return;
     var P = c.pts;
@@ -671,8 +673,9 @@
     var grid = '';
     for (var g = 0; g < 4; g++) { var gv = lo + (hi - lo) * (g + .5) / 4, gy = Y(gv).toFixed(1); grid += '<line class="mp__g" x1="0" x2="' + (W - pr + 6) + '" y1="' + gy + '" y2="' + gy + '"/><text class="mp__gl" x="' + (W - pr + 10) + '" y="' + gy + '" dy="4">' + fmt(gv, gv > 1000 ? 0 : 2) + '</text>'; }
     var ticks = '', tl = [];
-    if (MP.range === 'week') {
-      for (var dt = Math.ceil((c.from + TZ) / 86400) * 86400 - TZ; dt < c.now; dt += 86400) tl.push([dt + 43200 < c.now ? dt + 43200 : dt, mpDay(dt), 'middle']);
+    if (MP.range !== 'day') {
+      var span = (c.now - c.from) / 86400, step = (span > 9 ? Math.ceil(span / 7) : 1) * 86400, mid = step === 86400 ? 43200 : 0;
+      for (var dt = Math.ceil((c.from + TZ) / 86400) * 86400 - TZ; dt < c.now; dt += step) tl.push([dt + mid < c.now ? dt + mid : dt, mpDay(dt), 'middle']);
       tl = tl.filter(function (x) { return X(x[0]) > 30 && X(x[0]) < W - pr - 30; });
     } else {
       for (var j = 0; j <= 5; j++) { var tt = c.from + (c.now - c.from) * j / 5; tl.push([tt, mpHM(Math.round(tt / 1800) * 1800), j === 0 ? 'start' : j === 5 ? 'end' : 'middle']); }
@@ -719,7 +722,7 @@
         var mv = $('mk-move'); mpCount(mv, d, d ? sgn(d, d % 1 ? 2 : 0) : '0'); mv.className = d ? (good ? 'is-good' : 'is-bad') : '';
         $('mk-move-n').textContent = tr(T.mp_k_move_n, { a: rate(f.best), b: rate(l.best) });
       } else { $('mk-move').textContent = '—'; $('mk-move-n').textContent = T.mp_none; }
-      if (c.peak) { mpCount($('mk-peak'), c.peak.v, rate(c.peak.v)); $('mk-peak-n').textContent = tr(T.mp_k_peak_n, { t: c.peak.t <= c.from ? (MP.range === 'week' ? mpDay(c.from) : mpHM(c.from)) : mpTime(c.peak.t), bank: c.names[c.peak.s] }); }
+      if (c.peak) { mpCount($('mk-peak'), c.peak.v, rate(c.peak.v)); $('mk-peak-n').textContent = tr(T.mp_k_peak_n, { t: c.peak.t <= c.from ? (MP.range !== 'day' ? mpDay(c.from) : mpHM(c.from)) : mpTime(c.peak.t), bank: c.names[c.peak.s] }); }
       var nb = Object.keys(c.cnt).length;
       mpCount($('mk-ch'), c.ev.length, String(c.ev.length)); $('mk-ch-n').textContent = tr(T.mp_k_changes_n, { n: nb, m: c.total });
       if (c.act) { $('mk-act').textContent = c.names[c.act]; $('mk-act-n').textContent = tr(T.mp_k_active_n, { n: c.cnt[c.act] }); }
@@ -728,10 +731,10 @@
       var ol = $('mp-feed');
       ol.innerHTML = c.ev.length ? c.ev.slice(0, 40).map(function (e, i) {
         var dd = e.b - e.a, good = c.low ? dd < 0 : dd > 0;
-        return '<li style="--i:' + Math.min(i, 12) + '"><time>' + esc(MP.range === 'week' ? mpShort(e.t) : mpHM(e.t)) + '</time><b>' + esc(e.name) + '</b>' +
+        return '<li style="--i:' + Math.min(i, 12) + '"><time>' + esc(MP.range !== 'day' ? mpShort(e.t) : mpHM(e.t)) + '</time><b>' + esc(e.name) + '</b>' +
           '<em class="' + (good ? 'is-good' : 'is-bad') + '">' + (dd > 0 ? '▲' : '▼') + ' ' + rate(Math.abs(dd)) + '</em><span class="mp__v">' + rate(e.a) + ' → <strong>' + rate(e.b) + '</strong></span></li>';
       }).join('') : '<li class="mp__empty">' + esc(tr(T.mp_feed_none, { ccy: ccy })) + '</li>';
-      ol.classList.toggle('is-week', MP.range === 'week'); ol.scrollTop = 0;
+      ol.classList.toggle('is-week', MP.range !== 'day'); ol.scrollTop = 0;
       if (!REDUCED) { ol.classList.remove('go'); void ol.offsetWidth; ol.classList.add('go'); }
     });
   }

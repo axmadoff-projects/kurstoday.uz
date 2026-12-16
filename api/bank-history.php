@@ -2,7 +2,7 @@
 /**
  * GET /api/bank-history.php?ccy=USD&bank=apexbank
  * Rate changes of one bank (up to a year): {"now": unixTime, "rows": [[unixTime, buy, sell], ...]}
- * Without bank: every bank, last 7 days only: {"now": …, "banks": {"slug": [...]}}
+ * Without bank: every bank, last ?days=7|14|30 (default 7): {"now": …, "banks": {"slug": [...]}}
  */
 declare(strict_types=1);
 
@@ -28,7 +28,8 @@ if ($bank !== '') {
     echo json_encode(['now' => $now, 'rows' => $hist[$ccy][$bank] ?? []]);
     exit;
 }
-$from = $now - 7 * 86400;
+$days = in_array((int) ($_GET['days'] ?? 7), [7, 14, 30], true) ? (int) $_GET['days'] : 7;
+$from = $now - $days * 86400;
 $out = [];
 foreach ($hist[$ccy] ?? [] as $slug => $rows) {
     $old = array_values(array_filter($rows, fn($r) => $r[0] < $from));
