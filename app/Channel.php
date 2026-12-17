@@ -515,8 +515,8 @@ final class Channel
         $tableH = 76 + count($rows) * $rowH + 16;
         $h = 400 + $tableH + 24 + 200 + 110;
         $im = $this->canvas($h);
-        $l1 = $ru ? 'Курс доллара изменился' : 'Dollar kursi özgardi';
-        $l2 = $ru ? 'в ' . $m['n'] . ' ' . $m['banksWord'] : $m['n'] . ' ta bankda';
+        $l1 = $ru ? 'Курс доллара в течение дня' : 'Dollar kursi kun davomida';
+        $l2 = $ru ? 'изменился в ' . $m['n'] . ' ' . $m['banksWord'] : $m['n'] . ' ta bankda özgardi';
         $period = $m['since'] ? $m['since'] . ' – ' . $m['time'] : $m['time'];
         $this->header($im, 'USD', $l1, $l2, $m['dmy'] . '   ' . $period, $lang);
         // table
@@ -1037,7 +1037,11 @@ final class Channel
         foreach ($s['chats'] as $lang => $chat) {
             if ($chat === '') continue;
             try {
-                $this->sup->api('sendMessage', ['chat_id' => $chat, 'text' => $this->alertText($changed, $lang, $base['at'] ?? null), 'parse_mode' => 'HTML', 'link_preview_options' => ['is_disabled' => true]]);
+                if (self::gdReady()) { // picture + short caption (user's wish 12-17)
+                    $this->sendPhoto($chat, $this->alertImage($changed, $lang, $base['at'] ?? null), $this->alertCaption($changed, $lang, $base['at'] ?? null));
+                } else {
+                    $this->sup->api('sendMessage', ['chat_id' => $chat, 'text' => $this->alertText($changed, $lang, $base['at'] ?? null), 'parse_mode' => 'HTML', 'link_preview_options' => ['is_disabled' => true]]);
+                }
                 $n++;
             } catch (Throwable $e) {
                 $this->sup->log('error', 'Канал ' . $chat . ': уведомление об изменении курса не отправлено: ' . $e->getMessage());
