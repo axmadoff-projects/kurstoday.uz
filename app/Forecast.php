@@ -104,6 +104,17 @@ final class Forecast
         return round($cbu + $d, 2);
     }
 
+    /**
+     * Daytime correction: when banks move their mid rate strongly after 10:00, the exchange usually moves more
+     * (12-17: banks −8 by 13:00, session result −33 vs the opening). null when the move is small.
+     * shortcut: factor 3 fitted on one day (12-17), refit once there are ~10 days of open/wavg/bank-move data.
+     */
+    public static function intraday(float $open, ?float $mid, ?float $midAm): ?float
+    {
+        if ($mid === null || $midAm === null || abs($mid - $midAm) < 5) return null;
+        return round($open + 3 * ($mid - $midAm), 2);
+    }
+
     /** Median of (weighted average − opening rate) over past days; 0 until there are 3 such days. */
     public static function bias(array $hist): float
     {
@@ -191,6 +202,9 @@ final class Forecast
         if (!empty($st['wavg'])) {
             $st['pred'] = (float) $st['wavg']['v'];
             $st['src'] = 'wavg';
+        } elseif (!empty($st['open']) && $hm >= '12:00' && ($day_ = self::intraday((float) $st['open']['v'], $mid, $st['mid_am'] ?? null)) !== null) {
+            $st['pred'] = $day_;
+            $st['src'] = 'day';
         } elseif (!empty($st['open'])) {
             $st['pred'] = round($st['open']['v'] + $st['bias'], 2);
             $st['src'] = 'open';

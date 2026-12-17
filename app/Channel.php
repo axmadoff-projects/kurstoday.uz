@@ -960,11 +960,10 @@ final class Channel
         $next = $this->view('ru')->cbuNext();
         if ($next && ($next['USD']['date'] ?? '') > $day) return null;
         $pred = (float) $st['pred'];
-        $rank = ['model' => 1, 'open' => 2, 'wavg' => 3];
         $was = null;
         if ($s['fc_sent'] === $day) {
-            return null; // one forecast post a day: "update" posts dropped (user 12-17: the exchange result comes after the CBU)
-            if ((int) $s['fc_upd'] >= 2 || ($rank[$st['src'] ?? ''] ?? 0) <= ($rank[$s['fc_src']] ?? 0) || abs(round($pred) - round((float) $s['fc_val'])) < 1) return null;
+            // one "update" a day, only when banks moved strongly during the day and the forecast shifted by 10+ sums (user 12-18)
+            if ((int) $s['fc_upd'] >= 1 || ($st['src'] ?? '') !== 'day' || abs(round($pred) - round((float) $s['fc_val'])) < 10) return null;
             $was = (float) $s['fc_val'];
         } else {
             // first post: as soon as there is an exchange-based forecast (any time of day), else the model's at fc_after.

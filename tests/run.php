@@ -161,6 +161,7 @@ check(Forecast::model(110.0, [100, 102, 102, 104, 106, 108, 110], null, null) ==
     && Forecast::model(110.0, [100, 102, 104, 106, 108, 110], 120.0, 116.0) === 114.0, 'forecast: market model (momentum, weekend repeats skipped, banks\' intraday move)');
 check(Forecast::parseAuction('{ "data": { "day": "14.12.2026", "symbol": "USD/UZS", "price": "12 193,33", "direction": true, "change": "7,56" } }') === ['2026-12-14', 12193.33]
     && Forecast::parseAuction('{"data":null}') === null, 'forecast: exchange auction JSON with its date');
+check(Forecast::intraday(12200.9, 12100.0, 12108.0) === 12176.9 && Forecast::intraday(12200.9, 12100.0, 12103.0) === null && Forecast::intraday(12200.9, 12100.0, null) === null, 'forecast: daytime update from banks\' intraday move');
 $fdir = sys_get_temp_dir() . '/kt-fc-' . getmypid(); @mkdir($fdir);
 $fs = new Store($fdir);
 $fs->save(['day' => '2026-12-10', 'hist' => [['day' => '2026-12-07', 'open' => 100.0, 'wavg' => 101.0], ['day' => '2026-12-08', 'open' => 100.0, 'wavg' => 102.0], ['day' => '2026-12-09', 'open' => 100.0, 'wavg' => 103.0]], 'diag' => [], 'open' => ['v' => 12180.0, 'at' => '10:05']], 'forecast');
