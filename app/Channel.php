@@ -493,7 +493,7 @@ final class Channel
         $dt = (new DateTimeImmutable(($st['day'] ?: 'today') . ' 12:00', new DateTimeZone('Asia/Tashkent')))->modify('+1 day');
         $date = $dt->format('j') . ($ru ? ' ' : '-') . $L['months'][(int) $dt->format('n') - 1];
         [, , $dmy] = $this->stamp($v, $lang);
-        $h = 960;
+        $h = 1000;
         $im = $this->canvas($h);
         $this->header($im, 'USD', $ru ? 'Прогноз курса ЦБ' : 'Ertangi MB kursi', $ru ? 'на завтра, ' . $date : 'prognozi, ' . $date, $dmy, $lang);
         $y = 400;
