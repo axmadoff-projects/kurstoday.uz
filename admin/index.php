@@ -315,7 +315,7 @@ match ($page) {
     'rates'    => pageRates($raw, $ov, $names, $csrf),
     'blocks'   => pageBlocks($settings, $csrf),
     'support'  => pageSupport(new Support($store, $storage), $csrf),
-    'channel'  => pageChannel(Channel::fromConfig($config), new Support($store, $storage), $csrf),
+    'channel'  => pageChannel(Channel::fromConfig($config), new Support($store, $storage), $csrf, $store),
     'settings' => pageSettings($settings, $csrf),
     'system'   => pageSystem($raw, $store, $names, $storage),
     'logs'     => pageLogs(new Support($store, $storage), $store, $storage),
@@ -1002,7 +1002,7 @@ function pageBlocks(array $s, string $csrf): void
     </script>
 <?php }
 
-function pageChannel(Channel $chn, Support $sup, string $csrf): void
+function pageChannel(Channel $chn, Support $sup, string $csrf, Store $store): void
 {
     $s = $chn->settings();
     $lang = in_array($_GET['lang'] ?? '', ['ru', 'uz'], true) ? $_GET['lang'] : ($s['chats']['uz'] !== '' || $s['chats']['ru'] === '' ? 'uz' : 'ru');
