@@ -477,6 +477,114 @@ final class Channel
         return $im;
     }
 
+    /** Title, period and per-bank change time of a rate-change alert (shared by the text and the picture). */
+    private function alertMeta(array $changed, string $lang, ?int $from): array
+    {
+        $v = $this->view($lang);
+        $ru = $lang === 'ru';
+        [, $time, $dmy] = $this->stamp($v, $lang);
+        $tz = new DateTimeZone('Asia/Tashkent');
+        $hm = fn(int $t) => (new DateTimeImmutable('@' . $t))->setTimezone($tz)->format('H:i');
+        $since = $from && $hm($from) >= '07:00' && $hm($from) < $time ? $hm($from) : null;
+        $n = count($changed);
+        $hist = ($this->store->load('bank_history') ?? [])['USD'] ?? [];
+        $when = [];
+        foreach ($changed as $slug => $_) {
+            foreach (array_reverse($hist[$slug] ?? []) as $r) {
+                if ($from && $r[0] > $from) { $when[$slug] = $hm((int) $r[0]); break; }
+            }
+        }
+        $names = [];
+        foreach ($v->banks('USD') as $b) { $names[$b['slug']] = self::short($b['slug'], $b['name'], $lang); }
+        return ['v' => $v, 'time' => $time, 'dmy' => $dmy, 'since' => $since, 'n' => $n, 'when' => $when, 'names' => $names,
+            'banksWord' => $ru ? self::plural($n, 'банке', 'банках', 'банках') : 'ta bankda'];
+    }
+
+    /** Picture for a rate-change alert: header with the period, a table old -> new per bank, best rates now. */
+    public function alertImage(array $changed, string $lang, ?int $from = null): string
+    {
+        if (!self::gdReady()) throw new RuntimeException('GD missing');
+        $m = $this->alertMeta($changed, $lang, $from);
+        $v = $m['v'];
+        $ru = $lang === 'ru';
+        $L = self::L($lang);
+        $this->cbuNow = [];
+        if ($x = $this->cbuOf($v, 'USD')) $this->cbuNow['USD'] = $x;
+        $rows = array_slice($changed, 0, 12, true);
+        $rowH = 76;
+        $tableH = 76 + count($rows) * $rowH + 16;
+        $h = 400 + $tableH + 24 + 200 + 110;
+        $im = $this->canvas($h);
+        $l1 = $ru ? 'Курс доллара изменился' : 'Dollar kursi özgardi';
+        $l2 = $ru ? 'в ' . $m['n'] . ' ' . $m['banksWord'] : $m['n'] . ' ta bankda';
+        $period = $m['since'] ? $m['since'] . ' – ' . $m['time'] : $m['time'];
+        $this->header($im, 'USD', $l1, $l2, $m['dmy'] . '   ' . $period, $lang);
+        // table
+        $top = 400;
+        $this->rrect($im, 40, $top, self::W - 40, $top + $tableH, 28, $this->col($im, '#ffffff'));
+        $cBuy = 700; $cSell = self::W - 80;
+        $this->txt($im, mb_strtoupper($L['bank']), 22, 700, 80, $top + 50, '#6b7891');
+        $this->txt($im, mb_strtoupper($L['buy']), 22, 700, $cBuy, $top + 50, '#6b7891', 'r');
+        $this->txt($im, mb_strtoupper($L['sell']), 22, 700, $cSell, $top + 50, '#6b7891', 'r');
+        $y = $top + 76;
+        $i = 0;
+        foreach ($rows as $slug => [$old, $new]) {
+            if ($i++ % 2 === 0) imagefilledrectangle($im, 56, $y, self::W - 56, $y + $rowH - 4, $this->col($im, '#f6f8fd'));
+            $this->txt($im, $m['names'][$slug] ?? $slug, 28, 800, 80, isset($m['when'][$slug]) ? $y + 36 : $y + 48, '#0e1a33', 'l', 340);
+            if (isset($m['when'][$slug])) $this->txt($im, $m['when'][$slug], 20, 500, 80, $y + 62, '#8a95ab');
+            foreach ([[0, $cBuy], [1, $cSell]] as [$k, $x]) {
+                $a = $old[$k]; $b = $new[$k];
+                if ($b === null) { $this->txt($im, '—', 30, 700, $x, $y + 48, '#b8c3d8', 'r'); continue; }
+                if ($a == $b || $a === null) { $this->txt($im, self::rate($b), 30, 700, $x, $y + 48, '#8a95ab', 'r'); continue; }
+                $up = $b > $a;
+                $col = $up ? '#12a150' : '#d43c3c';
+                $bw = $this->txt($im, self::rate($b), 32, 800, $x, $y + 48, '#0e1a33', 'r');
+                $this->triangle($im, $x - $bw - 18, $y + 44, $up, $col);
+                $aw = $this->tw(self::rate($a), 22, 500);
+                $ax = $x - $bw - 38;
+                $this->txt($im, self::rate($a), 22, 500, $ax, $y + 46, '#8a95ab', 'r');
+                imageline($im, $ax - $aw, $y + 38, $ax, $y + 38, $this->col($im, '#8a95ab'));
+            }
+            $y += $rowH;
+        }
+        // best now
+        $b = $this->best($v, 'USD', 50);
+        $by = $top + $tableH + 24;
+        $half = (int) ((self::W - 80 - 24) / 2);
+        foreach ([['buy', 'sell', $L['cap_buy'], '#12a150', '#e7f6ee', 40], ['sell', 'buy', $L['cap_sell'], '#1652f0', '#e9effe', 40 + $half + 24]] as [$list, $key, $head, $accent, $bg, $x0]) {
+            $this->rrect($im, $x0, $by, $x0 + $half, $by + 200, 24, $this->col($im, '#ffffff'));
+            imagefilledrectangle($im, $x0, $by + 24, $x0 + 8, $by + 176, $this->col($im, $accent));
+            $this->txt($im, $head, 24, 700, $x0 + 36, $by + 50, '#6b7891', 'l', $half - 60);
+            if (!empty($b[$list])) {
+                $rate = $b[$list][0][$key];
+                $this->txt($im, self::rate((float) $rate), 54, 800, $x0 + 36, $by + 118, $accent);
+                $tied = array_values(array_filter($b[$list], fn($r) => $r[$key] == $rate));
+                $nm = implode(', ', array_map(fn($r) => self::short($r['slug'], $r['name'], $lang), array_slice($tied, 0, 3))) . (count($tied) > 3 ? ' +' . (count($tied) - 3) : '');
+                $this->txt($im, $nm, 24, 700, $x0 + 36, $by + 164, '#0e1a33', 'l', $half - 60);
+            }
+        }
+        $this->footer($im, $h - 50, $lang);
+        ob_start();
+        imagepng($im, null, 6);
+        imagedestroy($im);
+        return (string) ob_get_clean();
+    }
+
+    /** Short caption under the alert picture. */
+    public function alertCaption(array $changed, string $lang, ?int $from = null): string
+    {
+        $m = $this->alertMeta($changed, $lang, $from);
+        $ru = $lang === 'ru';
+        $h = fn($x) => htmlspecialchars((string) $x, ENT_NOQUOTES);
+        $title = $m['since']
+            ? ($ru ? 'С ' . $m['since'] . ' до ' . $m['time'] . ' курс доллара изменился в ' . $m['n'] . ' ' . $m['banksWord'] : $m['since'] . ' dan ' . $m['time'] . ' gaça ' . $m['n'] . ' ta bankda dollar kursi özgardi')
+            : ($ru ? 'Курс доллара изменился в ' . $m['n'] . ' ' . $m['banksWord'] : $m['n'] . ' ta bankda dollar kursi özgardi');
+        $b = $this->best($m['v'], 'USD', 50);
+        $L = self::L($lang);
+        return '🔔 <b>' . $h($title) . "</b>\n\n"
+            . '📊 <a href="' . $this->site($lang, 'usd/') . '">' . $h(sprintf($L['cap_all'], $b['count'])) . "</a>\n" . $this->subLine($lang);
+    }
+
     private function drawCbu(View $v, string $lang)
     {
         $L = self::L($lang);
