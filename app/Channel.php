@@ -477,6 +477,50 @@ final class Channel
         return $im;
     }
 
+    /** Forecast picture: header, big predicted USD rate with the change vs today, today's rate and a one-line hint. */
+    public function forecastImage(string $lang, array $st): string
+    {
+        if (!self::gdReady()) throw new RuntimeException('GD missing');
+        $v = $this->view($lang);
+        $ru = $lang === 'ru';
+        $L = self::L($lang);
+        $t = $this->cbuOf($v, 'USD');
+        if (!$t || empty($st['pred'])) throw new RuntimeException('no forecast');
+        $this->cbuNow = ['USD' => $t];
+        $today = (float) $t['rate'];
+        $pred = round((float) $st['pred']);
+        $d = round((float) $st['pred'] - $today);
+        $dt = (new DateTimeImmutable(($st['day'] ?: 'today') . ' 12:00', new DateTimeZone('Asia/Tashkent')))->modify('+1 day');
+        $date = $dt->format('j') . ($ru ? ' ' : '-') . $L['months'][(int) $dt->format('n') - 1];
+        [, , $dmy] = $this->stamp($v, $lang);
+        $h = 960;
+        $im = $this->canvas($h);
+        $this->header($im, 'USD', $ru ? 'Прогноз курса ЦБ' : 'Ertangi MB kursi', $ru ? 'на завтра, ' . $date : 'prognozi, ' . $date, $dmy, $lang);
+        $y = 400;
+        $this->rrect($im, 40, $y, self::W - 40, $y + 420, 28, $this->col($im, '#ffffff'));
+        $col = $d > 0 ? '#12a150' : ($d < 0 ? '#d43c3c' : '#6b7891');
+        $this->txt($im, $ru ? 'ДОЛЛАР США, ПРОГНОЗ' : 'AQSH DOLLARI, PROGNOZ', 24, 700, 80, $y + 70, '#6b7891');
+        $bw = $this->txt($im, '≈ ' . self::rate($pred), 110, 800, 80, $y + 210, '#0e1a33');
+        if (abs($d) >= 1) {
+            $this->triangle($im, 80 + $bw + 50, $y + 190, $d > 0, $col);
+            $this->txt($im, ($d > 0 ? '+' : '−') . self::rate(abs($d)), 56, 800, 80 + $bw + 72, $y + 200, $col);
+        } else {
+            $this->txt($im, $ru ? 'без изменений' : 'özgarişsiz', 40, 800, 80 + $bw + 30, $y + 200, $col);
+        }
+        imageline($im, 80, $y + 260, self::W - 80, $y + 260, $this->col($im, '#e3e9f4'));
+        $this->txt($im, ($ru ? 'Сегодня по курсу ЦБ: ' : 'Bugun MB kursi: ') . self::rate(round($today, 2)) . ' ' . $L['sum'], 30, 700, 80, $y + 315, '#0e1a33');
+        $hint = abs($d) < 1 ? ($ru ? 'Курс почти не изменится' : 'Kurs deyarli özgarmaydi')
+            : ($d > 0 ? ($ru ? 'Ожидается рост: купить выгоднее сегодня' : 'Oşiş kutilmoqda: bugun sotib olgan ma’qul')
+                      : ($ru ? 'Ожидается снижение: продать выгоднее сегодня' : 'Pasayiş kutilmoqda: bugun sotgan ma’qul'));
+        $this->txt($im, $hint, 28, 500, 80, $y + 375, $col, 'l', self::W - 160);
+        $this->txt($im, $ru ? 'Прогноз kurstoday.uz, не официальный курс' : 'kurstoday.uz prognozi, rasmiy kurs emas', 24, 500, 60, $h - 110, '#8a95ab');
+        $this->footer($im, $h - 50, $lang);
+        ob_start();
+        imagepng($im, null, 6);
+        imagedestroy($im);
+        return (string) ob_get_clean();
+    }
+
     /** Title, period and per-bank change time of a rate-change alert (shared by the text and the picture). */
     private function alertMeta(array $changed, string $lang, ?int $from): array
     {
@@ -932,7 +976,11 @@ final class Channel
         foreach ($s['chats'] as $lang => $chat) {
             if ($chat === '') continue;
             try {
-                $this->sup->api('sendMessage', ['chat_id' => $chat, 'text' => $this->forecastText($lang, $st, $was), 'parse_mode' => 'HTML', 'link_preview_options' => ['is_disabled' => true]]);
+                if (self::gdReady()) { // picture + the short text as caption (user's wish 12-17)
+                    $this->sendPhoto($chat, $this->forecastImage($lang, $st), $this->forecastText($lang, $st, $was));
+                } else {
+                    $this->sup->api('sendMessage', ['chat_id' => $chat, 'text' => $this->forecastText($lang, $st, $was), 'parse_mode' => 'HTML', 'link_preview_options' => ['is_disabled' => true]]);
+                }
                 $n++;
             } catch (Throwable $e) {
                 $this->sup->log('error', 'Канал ' . $chat . ': прогноз курса ЦБ не отправлен: ' . $e->getMessage());
