@@ -74,7 +74,8 @@ if ($date === null) {
     $day = $days[$date];
     $prev = $older !== null ? $days[$older] : [];
     $usd = isset($day['USD']) ? $per($day['USD']) : null;
-    $title = $ru ? 'Курс валют на ' . $dl($date) . ': ЦБ и банки | KursToday' : 'Valyuta kursi ' . $dm($date) . ' ' . substr($date, 0, 4) . ': MB va banklar | KursToday';
+    // "курс доллара на 3 декабря 2026" is how people search for a date (GSC 12-21)
+    $title = $ru ? 'Курс доллара и валют на ' . $dl($date) . ' | KursToday' : 'Dollar va valyuta kursi ' . $dm($date) . ' ' . substr($date, 0, 4) . ' | KursToday';
     $parts = [];
     foreach (['USD', 'EUR', 'RUB'] as $c) {
         if (isset($day[$c])) $parts[] = ($ru ? ['USD' => 'доллар', 'EUR' => 'евро', 'RUB' => 'рубль'][$c] : ['USD' => 'dollar', 'EUR' => 'yevro', 'RUB' => 'rubl'][$c]) . ' ' . $view->num($per($day[$c]), 2);

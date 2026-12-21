@@ -76,6 +76,8 @@ if ($amount === null) {
     $title = $ru ? "$L в сумах сегодня, $dateShort | KursToday" : "$L necha so‘m bugun, $dateShort | KursToday";
     $desc = $ru ? "Сколько стоит $L в сумах на $dateShort: по курсу ЦБ и в " . count($sellers) . ' банках Узбекистана. Где купить дешевле и продать дороже.'
                 : "$dateShort: $L necha so‘m — MB kursi va " . count($sellers) . ' ta bankda. Qayerda arzon sotib olish va qimmat sotish mumkin.';
+    // the answer itself first in the snippet: positions ~10 with 0% CTR (GSC 12-21)
+    if ($cbu) $desc = ($ru ? "$L = " . $money($amt * $cbu) . " сум по курсу ЦБ на $dateShort. " : "$L = " . $money($amt * $cbu) . " so‘m, MB kursi, $dateShort. ") . ($ru ? 'Где купить дешевле и продать дороже в ' . count($sellers) . ' банках.' : count($sellers) . ' ta bankda qayerda arzon sotib olish va qimmat sotish mumkin.');
     $h1 = $ru ? "$L в сумах" : "$L necha so‘m";
 }
 $lead = $bs && $bb
