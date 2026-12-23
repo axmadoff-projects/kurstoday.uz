@@ -853,6 +853,98 @@ final class Channel
         return $out;
     }
 
+    /** Tomorrow's official CBU rates as [ccy => [rate, diff vs today]]; USD first. */
+    private function nextRows(View $v): array
+    {
+        $next = $v->cbuNext();
+        $out = [];
+        foreach (self::CCYS as $c) {
+            $n = $next[$c] ?? null; $t = $v->cbu()[$c] ?? null;
+            if (!$n || !$t) continue;
+            $r = $n['rate'] / max(1, $n['nominal']);
+            $out[$c] = [round($r, 2), round($r - $t['rate'] / max(1, $t['nominal']), 2)];
+        }
+        return $out;
+    }
+
+    /** Picture for "CBU rate for tomorrow": big USD with its change, then the other currencies (user 12-23). */
+    public function nextImage(string $lang, bool $update = false): string
+    {
+        if (!self::gdReady()) throw new RuntimeException('GD missing');
+        $v = $this->view($lang);
+        $next = $v->cbuNext();
+        $rows = $this->nextRows($v);
+        if (!$next || !isset($rows['USD'])) throw new RuntimeException('no tomorrow rate');
+        $ru = $lang === 'ru';
+        $L = self::L($lang);
+        $dt = new DateTimeImmutable($next['USD']['date']);
+        $date = $dt->format('j') . ($ru ? ' ' : '-') . $L['months'][(int) $dt->format('n') - 1];
+        [, , $dmy] = $this->stamp($v, $lang);
+        $this->cbuNow = ['USD' => $this->cbuOf($v, 'USD')];
+        $others = array_slice(array_diff_key($rows, ['USD' => 1]), 0, 3, true);
+        $h = 400 + 400 + 24 + 30 + count($others) * 100 + 150;
+        $im = $this->canvas($h);
+        $this->header($im, 'USD', $update ? ($ru ? 'Обновление курса ЦБ' : 'MB kursi yangilandi') : ($ru ? 'Курс ЦБ на завтра' : 'Ertangi MB kursi'),
+            $update ? ($ru ? 'на завтра, ' : 'ertaga, ') . $date : $date, $dmy, $lang);
+        $red = '#d43c3c'; $green = '#12a150'; $grey = '#6b7891';
+        [$r, $d] = $rows['USD'];
+        $col = $d >= 0.5 ? $green : ($d <= -0.5 ? $red : $grey);
+        $y = 400;
+        $this->rrect($im, 40, $y, self::W - 40, $y + 400, 28, $this->col($im, '#ffffff'));
+        $this->txt($im, $ru ? 'ДОЛЛАР США, ОФИЦИАЛЬНЫЙ КУРС' : 'AQSH DOLLARI, RASMIY KURS', 24, 700, 80, $y + 70, $grey);
+        $bw = $this->txt($im, self::rate($r), 100, 800, 80, $y + 200, '#0e1a33');
+        if (abs($d) >= 0.5) {
+            $this->triangle($im, 80 + $bw + 50, $y + 180, $d > 0, $col);
+            $this->txt($im, ($d > 0 ? '+' : '−') . self::rate(abs($d)), 52, 800, 80 + $bw + 72, $y + 190, $col);
+        } else {
+            $this->txt($im, $ru ? 'без изменений' : 'özgarişsiz', 40, 800, 80 + $bw + 30, $y + 190, $col);
+        }
+        imageline($im, 80, $y + 250, self::W - 80, $y + 250, $this->col($im, '#e3e9f4'));
+        $hint = abs($d) < 1 ? ($ru ? 'Курс доллара почти не меняется' : 'Dollar kursi deyarli özgarmaydi')
+            : ($d > 0 ? ($ru ? 'Завтра доллар дороже: покупать выгоднее сегодня' : 'Ertaga dollar qimmatroq: bugun sotib olgan ma’qul')
+                      : ($ru ? 'Завтра доллар дешевле: продавать выгоднее сегодня' : 'Ertaga dollar arzonroq: bugun sotgan ma’qul'));
+        $this->txt($im, $hint, 30, 700, 80, $y + 315, $col, 'l', self::W - 160);
+        $this->txt($im, $ru ? 'Установлен Центральным банком Узбекистана' : 'Özbekiston Markaziy banki belgilagan', 24, 500, 80, $y + 365, $grey, 'l', self::W - 160);
+        $y += 424;
+        if ($others) {
+            $this->rrect($im, 40, $y, self::W - 40, $y + 30 + count($others) * 100, 28, $this->col($im, '#ffffff'));
+            $names = $ru ? ['EUR' => 'Евро', 'RUB' => 'Рубль', 'KZT' => 'Тенге'] : ['EUR' => 'Yevro', 'RUB' => 'Rubl', 'KZT' => 'Tenge'];
+            $i = 0;
+            foreach ($others as $c => [$r, $d]) {
+                $ry = $y + 15 + $i * 100;
+                if ($i++) imageline($im, 80, $ry, self::W - 80, $ry, $this->col($im, '#eef2f9'));
+                $this->txt($im, $c, 34, 800, 80, $ry + 64, '#0e1a33');
+                $this->txt($im, $names[$c] ?? '', 26, 500, 190, $ry + 62, $grey);
+                $c2 = $d > 0 ? $green : ($d < 0 ? $red : $grey);
+                $dw = abs($d) >= 0.005 ? $this->txt($im, ($d > 0 ? '+' : '−') . self::rate(abs($d)), 28, 700, self::W - 80, $ry + 62, $c2, 'r') : 0;
+                if ($dw) $this->triangle($im, self::W - 80 - $dw - 22, $ry + 56, $d > 0, $c2);
+                $this->txt($im, self::rate($r), 40, 800, self::W - 80 - max($dw, 120) - 60, $ry + 66, '#0e1a33', 'r');
+            }
+        }
+        $this->footer($im, $h - 50, $lang);
+        ob_start();
+        imagepng($im, null, 6);
+        imagedestroy($im);
+        return (string) ob_get_clean();
+    }
+
+    /** Short caption under the tomorrow's-rate picture. */
+    public function nextCaption(string $lang, bool $update = false): string
+    {
+        $v = $this->view($lang);
+        $next = $v->cbuNext();
+        $rows = $this->nextRows($v);
+        if (!$next || !isset($rows['USD'])) return '';
+        $ru = $lang === 'ru';
+        $h = fn($x) => htmlspecialchars((string) $x, ENT_NOQUOTES);
+        $dt = new DateTimeImmutable($next['USD']['date']);
+        $date = $dt->format('j') . ($ru ? ' ' : '-') . self::L($lang)['months'][(int) $dt->format('n') - 1];
+        [$r, $d] = $rows['USD'];
+        return ($update ? '🔄 <b>' . ($ru ? 'Обновление курса ЦБ на завтра, ' : 'Ertangi MB kursi yangilandi, ') : '📅 <b>' . ($ru ? 'Курс ЦБ на завтра, ' : 'Ertangi MB kursi, ')) . $date . "</b>\n"
+            . '💵 ' . ($ru ? 'Доллар' : 'Dollar') . ': <b>' . self::rate($r) . '</b> ' . (self::arrow($d) ?: ($ru ? 'без изменений' : 'özgarişsiz')) . "\n\n"
+            . '📊 <a href="' . $this->site($lang, 'usd/') . '">' . $h($ru ? 'Курсы всех банков сейчас' : 'Barça banklar kurslari hozir') . "</a>\n" . $this->subLine($lang);
+    }
+
     /** "Our forecast was X" line under the official rate, when a forecast for that date was posted today. */
     private function fcCompare(string $lang, array $next): string
     {
@@ -891,7 +983,8 @@ final class Channel
         foreach ($s['chats'] as $lang => $chat) {
             if ($chat === '') continue;
             try {
-                $this->sup->api('sendMessage', ['chat_id' => $chat, 'text' => $this->nextText($lang, !$first), 'parse_mode' => 'HTML', 'link_preview_options' => ['is_disabled' => true]]);
+                if (self::gdReady()) $this->sendPhoto($chat, $this->nextImage($lang, !$first), $this->nextCaption($lang, !$first));
+                else $this->sup->api('sendMessage', ['chat_id' => $chat, 'text' => $this->nextText($lang, !$first), 'parse_mode' => 'HTML', 'link_preview_options' => ['is_disabled' => true]]);
             } catch (Throwable $e) {
                 $this->sup->log('error', 'Канал ' . $chat . ': пост «курс ЦБ на завтра» не отправлен: ' . $e->getMessage());
             }

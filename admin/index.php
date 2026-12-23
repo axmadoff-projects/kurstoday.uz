@@ -1057,9 +1057,9 @@ function pageChannel(Channel $chn, Support $sup, string $csrf, Store $store): vo
         <details class="more"><summary>Как выглядит пост<?= $ap['sample'] ? ' (пример)' : '' ?></summary><div class="post__txt"><?= strip_tags($ap['text'], '<b><i><a>') ?></div></details>
       </section>
       <section class="card form">
-      <?php $nx = $chn->nextText(array_key_first(array_filter($s['chats'])) ?: 'ru'); ?>
+      <?php $nx = $chn->nextCaption(array_key_first(array_filter($s['chats'])) ?: 'ru'); ?>
       <h2>Курс ЦБ на завтра</h2>
-        <p class="muted">Проверка каждые 5 минут с 09:00; пост выходит сразу после объявления ЦБ, один раз в день. Если ЦБ изменит курс: пост «Обновление курса ЦБ на завтра» (до 3 в день). <?= $s['next_sent'] ? 'Последний пост: курс на ' . h($s['next_sent']) . '.' : '' ?></p>
+        <p class="muted">Проверка каждые 5 минут с 09:00; пост выходит сразу после объявления ЦБ, один раз в день: картинка с курсами и короткая подпись. Если ЦБ изменит курс: пост «Обновление курса ЦБ на завтра» (до 3 в день). <?= $s['next_sent'] ? 'Последний пост: курс на ' . h($s['next_sent']) . '.' : '' ?></p>
         <label class="row-sw"><span class="sw"><input type="checkbox" name="next_on" value="1"<?= !empty($s['next_on']) ? ' checked' : '' ?>><i></i></span> Публиковать автоматически</label>
         <?php if ($nx !== ''): ?><details class="more"><summary>Как выглядит пост (курс на завтра уже объявлен)</summary><div class="post__txt"><?= strip_tags($nx, '<b><i><a>') ?></div></details>
         <?php else: ?><p class="muted">Курс на завтра пока не объявлен, превью появится после объявления.</p><?php endif; ?>
