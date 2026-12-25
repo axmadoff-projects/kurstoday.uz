@@ -60,9 +60,9 @@ $C = [
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-cache');
 ?><!DOCTYPE html>
-<html lang="<?= $ru ? 'ru' : 'uz' ?>">
+<html lang="<?= $ru ? 'ru' : 'uz' ?>"<?= !$ru ? ' translate="no"' : '' ?>>
 <head>
-<meta charset="utf-8">
+<meta charset="utf-8"><?= !$ru ? '<meta name="google" content="notranslate">' : '' ?>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= $e($title) ?> | KursToday</title>
 <meta name="description" content="<?= $e($desc) ?>">

@@ -11,9 +11,9 @@ try {
     foreach (['USD', 'EUR', 'RUB'] as $k) if (isset($nfCbu[$k])) $nfRates[$k] = [$nfCbu[$k]['rate'] / max(1, $nfCbu[$k]['nominal']), (float) $nfCbu[$k]['diff']];
 } catch (Throwable) {}
 ?><!DOCTYPE html>
-<html lang="<?= $ru ? 'ru' : 'uz' ?>">
+<html lang="<?= $ru ? 'ru' : 'uz' ?>"<?= !$ru ? ' translate="no"' : '' ?>>
 <head>
-<meta charset="utf-8">
+<meta charset="utf-8"><?= !$ru ? '<meta name="google" content="notranslate">' : '' ?>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title><?= $ru ? 'Страница не найдена' : 'Sahifa topilmadi' ?> | KursToday</title>

@@ -52,9 +52,9 @@ $L = $ru ? ['ccy' => 'Валюты', 'lang' => 'Язык', 'theme' => 'Тема'
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-cache');
 ?><!DOCTYPE html>
-<html lang="<?= $lang ?>">
+<html lang="<?= $lang ?>"<?= $lang === 'uz' ? ' translate="no"' : '' ?>>
 <head>
-<meta charset="utf-8">
+<meta charset="utf-8"><?= $lang === 'uz' ? '<meta name="google" content="notranslate">' : '' ?>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= $e($title) ?></title>
 <meta name="description" content="<?= $e($desc) ?>">

@@ -41,7 +41,7 @@ header('X-Robots-Tag: noindex');
 header("Content-Security-Policy: frame-ancestors *; base-uri 'none'; form-action 'none'");
 header('X-Content-Type-Options: nosniff');
 ?><!DOCTYPE html>
-<html lang="<?= $lang ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<html lang="<?= $lang ?>"<?= $lang === 'uz' ? ' translate="no"' : '' ?>><head><meta charset="utf-8"><?= $lang === 'uz' ? '<meta name="google" content="notranslate">' : '' ?><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>KursToday</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}

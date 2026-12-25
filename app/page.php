@@ -109,9 +109,9 @@ if ($faq && in_array('faq', $blocks, true)) {
 $ogImg = $site . '/assets/og-' . $view->lang . '.jpg';
 $notice = !empty($S['notice_on']) ? trim((string) ($S['notice_' . $view->lang] ?? '')) : '';
 ?><!DOCTYPE html>
-<html lang="<?= $t['html_lang'] ?>">
+<html lang="<?= $t['html_lang'] ?>"<?= $t['html_lang'] === 'uz' ? ' translate="no"' : '' ?>>
 <head>
-<meta charset="utf-8">
+<meta charset="utf-8"><?= $t['html_lang'] === 'uz' ? '<meta name="google" content="notranslate">' : '' ?>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= $view->e($view->meta('title')) ?></title>
 <meta name="description" content="<?= $view->e($view->meta('description')) ?>">
