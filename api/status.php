@@ -25,6 +25,8 @@ echo json_encode([
     'errors'         => count($r['errors'] ?? []),
     'sites_ok'       => count(array_filter((array) ($r['sites'] ?? []), fn($s) => is_array($s) && ($s['ok'] ?? false))),
     'sites_total'    => count((array) ($r['sites'] ?? [])),
+    'cbu_next'       => ($r['cbu_next']['USD']['date'] ?? null),
+    'cbu_next_check' => $store->load('cbu_diag'),
     // own forecast of tomorrow's CBU rate (numbers only)
     'forecast'       => (function () use ($store) {
         $f = $store->load('forecast') ?? [];

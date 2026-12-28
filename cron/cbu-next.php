@@ -38,7 +38,10 @@ try {
 } catch (Throwable $e) {
     echo date('c'), " cbu-next: ", $e->getMessage(), "\n";
     $next = null;
+    $err = mb_substr($e->getMessage(), 0, 200);
 }
+// shown in api/status.php: why tomorrow's rate is or isn't picked up
+$store->save(['at' => $local->format(DATE_ATOM), 'got' => $next['USD']['date'] ?? null, 'usd' => $next['USD']['rate'] ?? null, 'error' => $err ?? ''], 'cbu_diag');
 if ($next && ($next['USD']['date'] ?? '') > $today) {
     $had = $data['cbu_next'] ?? null;
     if (!$had || Channel::nextSig($had) !== Channel::nextSig($next)) {
