@@ -1,6 +1,6 @@
 <?php
 /**
- * Fast check for tomorrow's CBU rate, every 5 minutes in the daytime (cron line "# kurstoday-cbunext"):
+ * Fast check for tomorrow's CBU rate, every 2 minutes in the daytime (cron line "# kurstoday-cbunext"):
  *   php /var/www/<user>/data/www/kurstoday.uz/cron/cbu-next.php
  * The full update runs only at :00/:30; this one asks cbu.uz for tomorrow's date and, as soon as the CBU
  * has published it, stores it as cbu_next in rates.json and posts it to the Telegram channels (once per date).

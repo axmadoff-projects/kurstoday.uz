@@ -43,7 +43,7 @@ final class Channel
 
     public function settings(): array
     {
-        $s = ($this->store->load('channel') ?? []) + ['chat' => '', 'lang' => 'ru', 'on' => false, 'schedule' => [], 'sent' => [], 'last' => null, 'alert_on' => true, 'alert_min' => 5, 'next_on' => true, 'next_sent' => '', 'next_sig' => '', 'next_upd' => 0, 'fc_on' => true, 'fc_after' => '13:00', 'fc_sent' => '', 'fc_val' => null, 'fc_src' => '', 'fc_upd' => 0, 'fc_at' => 0];
+        $s = ($this->store->load('channel') ?? []) + ['chat' => '', 'lang' => 'ru', 'on' => false, 'schedule' => [], 'sent' => [], 'last' => null, 'alert_on' => true, 'alert_min' => 5, 'next_on' => true, 'next_sent' => '', 'next_sig' => '', 'next_upd' => 0, 'fc_on' => true, 'fc_after' => '13:00', 'fc_sent' => '', 'fc_val' => null, 'fc_src' => '', 'fc_at' => 0];
         // One channel per language; older settings had a single channel with one language.
         $s['chats'] = ($s['chats'] ?? []) + ['uz' => '', 'ru' => ''];
         if ($s['chat'] !== '' && $s['chats']['uz'] === '' && $s['chats']['ru'] === '') {
@@ -1001,7 +1001,7 @@ final class Channel
     // ---------- own forecast of tomorrow's CBU rate ----------
 
     /** Forecast post text; '' when there is no forecast for today. $st = storage/forecast.json. */
-    public function forecastText(string $lang, ?array $st = null, ?float $was = null): string
+    public function forecastText(string $lang, ?array $st = null): string
     {
         $st ??= $this->store->load('forecast') ?? [];
         if (empty($st['pred'])) return '';
@@ -1017,13 +1017,9 @@ final class Channel
         $months = self::L($lang)['months'];
         $date = $dt->format('j') . ($ru ? ' ' : '-') . $months[(int) $dt->format('n') - 1];
         $abs = self::rate(abs(round($d)));
-        $exact = ($st['src'] ?? '') === 'wavg';
-        $out = ($was !== null
-                ? '🔄 <b>' . ($ru ? 'Уточнение прогноза курса ЦБ на завтра, ' . $date : 'Ertangi MB kursi prognozi aniqlaştirildi, ' . $date) . "</b>\n\n"
-                : '🔮 <b>' . ($ru ? 'Прогноз курса ЦБ на завтра, ' . $date : 'Ertangi MB kursi prognozi, ' . $date) . "</b>\n\n")
+        $out = '🔮 <b>' . ($ru ? 'Прогноз курса ЦБ на завтра, ' . $date : 'Ertangi MB kursi prognozi, ' . $date) . "</b>\n\n"
             . '🇺🇸 ' . ($ru ? 'Доллар' : 'Dollar') . ': <b>≈ ' . self::rate($pred) . '</b> ' . (self::arrow($d) ?: ($ru ? 'без изменений' : 'özgarişsiz'))
-            . ' (' . ($ru ? 'сегодня ' : 'bugun ') . self::rate(round($today, 2)) . ")\n"
-            . ($was !== null ? ($ru ? 'Прежний прогноз: ' : 'Avvalgi prognoz: ') . self::rate(round($was)) . "\n" : '') . "\n"
+            . ' (' . ($ru ? 'сегодня ' : 'bugun ') . self::rate(round($today, 2)) . ")\n\n"
             . (abs($d) < 1
                 ? ($ru ? '➖ Курс почти не изменится.' : '➖ Kurs deyarli özgarmaydi.')
                 : ($d > 0
@@ -1034,10 +1030,8 @@ final class Channel
     }
 
     /**
-     * Forecast posts. The first one goes 5-10 minutes after the day's first "dollar rate changed" alert (user's rule;
-     * cron runs every 5 minutes), or from fc_after if there was no alert. Later, when better data arrives (exchange
-     * opening, then the session's result), an "update" post if the value moved by 1 sum or more (at most 2 a day).
-     * Nothing once the CBU has published tomorrow's rate: that post compares it with our forecast.
+     * One forecast post a day (user 12-28): as soon as there is an exchange-based forecast, else the model's at fc_after.
+     * Nothing once the CBU has published tomorrow's rate: that has its own post.
      */
     public function runForecast(?int $now = null): ?float
     {
@@ -1053,25 +1047,18 @@ final class Channel
         $next = $this->view('ru')->cbuNext();
         if ($next && ($next['USD']['date'] ?? '') > $day) return null;
         $pred = (float) $st['pred'];
-        $was = null;
-        if ($s['fc_sent'] === $day) {
-            // one "update" a day, only when banks moved strongly during the day and the forecast shifted by 10+ sums (user 12-18)
-            if ((int) $s['fc_upd'] >= 1 || ($st['src'] ?? '') !== 'day' || abs(round($pred) - round((float) $s['fc_val'])) < 10) return null;
-            $was = (float) $s['fc_val'];
-        } else {
-            // first post: as soon as there is an exchange-based forecast (any time of day), else the model's at fc_after.
-            // Rate-change alerts wait for this post (user's rule 12-14).
-            $exch = in_array($st['src'] ?? '', ['open', 'wavg'], true);
-            if (!$exch && $local->format('H:i') < ($s['fc_after'] ?: '13:00')) return null;
-        }
+        if ($s['fc_sent'] === $day) return null;
+        // Rate-change alerts wait for this post (user's rule 12-14).
+        $exch = in_array($st['src'] ?? '', ['open', 'wavg'], true);
+        if (!$exch && $local->format('H:i') < ($s['fc_after'] ?: '13:00')) return null;
         $n = 0;
         foreach ($s['chats'] as $lang => $chat) {
             if ($chat === '') continue;
             try {
                 if (self::gdReady()) { // picture + the short text as caption (user's wish 12-17)
-                    $this->sendPhoto($chat, $this->forecastImage($lang, $st), $this->forecastText($lang, $st, $was));
+                    $this->sendPhoto($chat, $this->forecastImage($lang, $st), $this->forecastText($lang, $st));
                 } else {
-                    $this->sup->api('sendMessage', ['chat_id' => $chat, 'text' => $this->forecastText($lang, $st, $was), 'parse_mode' => 'HTML', 'link_preview_options' => ['is_disabled' => true]]);
+                    $this->sup->api('sendMessage', ['chat_id' => $chat, 'text' => $this->forecastText($lang, $st), 'parse_mode' => 'HTML', 'link_preview_options' => ['is_disabled' => true]]);
                 }
                 $n++;
             } catch (Throwable $e) {
@@ -1079,13 +1066,12 @@ final class Channel
             }
         }
         $s = $this->settings();
-        $s['fc_upd'] = $was === null ? 0 : (int) $s['fc_upd'] + 1;
-        if ($was === null) $s['fc_at'] = $now;
+        $s['fc_at'] = $now;
         $s['fc_sent'] = $day;
         $s['fc_val'] = $pred;
         $s['fc_src'] = (string) ($st['src'] ?? '');
         $this->save($s);
-        if ($n) $this->sup->log('info', 'Канал: ' . ($was === null ? 'прогноз' : 'уточнение прогноза') . ' курса ЦБ на завтра ' . $pred . ' (' . ($st['src'] ?? '') . ')');
+        if ($n) $this->sup->log('info', 'Канал: прогноз курса ЦБ на завтра ' . $pred . ' (' . ($st['src'] ?? '') . ')');
         return $pred;
     }
 
