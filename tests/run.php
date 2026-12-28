@@ -15,6 +15,11 @@ $fail = 0;
 function check(bool $ok, string $msg): void { global $fail; echo ($ok ? "ok   " : "FAIL ") . $msg . "\n"; if (!$ok) $fail++; }
 
 $cbu = Sources::parseCbu(file_get_contents(__DIR__ . '/fixtures/cbu.json'));
+$mc = ['USD' => ['code' => 'USD', 'nominal' => 1, 'rate' => 12186.46, 'diff' => 0.0, 'date' => '2026-12-28'], 'EUR' => ['code' => 'EUR', 'nominal' => 1, 'rate' => 1.0, 'diff' => 0.0, 'date' => '2026-12-28']];
+$mh = '<div class="cb-date">29-12-2026</div><table><tr><td class="x">USD</td><td>12253.71</td><td class="cb-diff">+67.25</td></tr><tr><td>EUR</td><td>13084.51</td><td>+46.22</td></tr></table>';
+$mm = Sources::parseCbuMirror($mh, $mc);
+check($mm['USD']['rate'] === 12253.71 && $mm['USD']['date'] === '2026-12-29' && $mm['USD']['code'] === 'USD' && !isset($mm['EUR']), 'CBU mirror: only rows that continue the known rate');
+try { Sources::parseCbuMirror(str_replace('+67.25', '+1.00', $mh), $mc); check(false, 'CBU mirror rejects'); } catch (RuntimeException $e) { check(true, 'CBU mirror: inconsistent page rejected'); }
 check($cbu['USD']['rate'] === 12101.96, 'CBU USD rate');
 check($cbu['USD']['date'] === '2026-12-07', 'CBU date parsed');
 check($cbu['IRR']['nominal'] === 10, 'CBU nominal');

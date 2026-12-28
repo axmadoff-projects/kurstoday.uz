@@ -40,6 +40,30 @@ final class Sources
     }
 
     /**
+     * Backup for tomorrow's rate when cbu.uz does not answer: uzrates.uz's CBU table. A row is accepted only if
+     * rate - change equals the CBU rate we already have, so a stale or broken page cannot pass. $cur = parseCbu().
+     */
+    public static function parseCbuMirror(string $html, array $cur): array
+    {
+        if (!preg_match('~class="cb-date">\s*(\d{2}-\d{2}-\d{4})\s*<(.*?)</table>~s', $html, $m)) {
+            throw new RuntimeException('CBU mirror: table not found');
+        }
+        $date = DateTimeImmutable::createFromFormat('!d-m-Y', $m[1])->format('Y-m-d');
+        preg_match_all('~<td[^>]*>([A-Z]{3})</td>\s*<td>([\d.]+)</td>\s*<td[^>]*>([+-]?[\d.]+)</td>~', $m[2], $rows, PREG_SET_ORDER);
+        $out = [];
+        foreach ($rows as [, $code, $rate, $diff]) {
+            $c = $cur[$code] ?? null;
+            if ($c && $date > $c['date'] && abs((float) $rate - (float) $diff - $c['rate']) < 0.01) {
+                $out[$code] = ['rate' => (float) $rate, 'diff' => (float) $diff, 'date' => $date] + $c;
+            }
+        }
+        if (!isset($out['USD'])) {
+            throw new RuntimeException("CBU mirror: no new USD rate ($date)");
+        }
+        return $out;
+    }
+
+    /**
      * bank.uz/currency: per currency a "#best_XXX" pane with a buy list
      * (.bc-inner-block-left) and a sell list (.bc-inner-blocks-right).
      * @param string[] $currencies

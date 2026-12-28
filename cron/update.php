@@ -56,6 +56,8 @@ try {
 $local = new DateTimeImmutable('now', new DateTimeZone('Asia/Tashkent'));
 $tomorrow = $local->modify('+1 day')->format('Y-m-d');
 if (($data['cbu_next']['USD']['date'] ?? '') <= $local->format('Y-m-d')) {
+    // cbu.uz did not answer on the new day: the rate announced for it is now the current one.
+    if (($data['cbu_next']['USD']['date'] ?? '') > ($data['cbu']['USD']['date'] ?? '')) $data['cbu'] = $data['cbu_next'] + $data['cbu'];
     $data['cbu_next'] = null;
 }
 if ($data['cbu_next'] === null && (int) $local->format('G') >= 11) {
