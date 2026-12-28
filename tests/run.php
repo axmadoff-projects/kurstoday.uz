@@ -15,11 +15,21 @@ $fail = 0;
 function check(bool $ok, string $msg): void { global $fail; echo ($ok ? "ok   " : "FAIL ") . $msg . "\n"; if (!$ok) $fail++; }
 
 $cbu = Sources::parseCbu(file_get_contents(__DIR__ . '/fixtures/cbu.json'));
-$mc = ['USD' => ['code' => 'USD', 'nominal' => 1, 'rate' => 12186.46, 'diff' => 0.0, 'date' => '2026-12-28'], 'EUR' => ['code' => 'EUR', 'nominal' => 1, 'rate' => 1.0, 'diff' => 0.0, 'date' => '2026-12-28']];
-$mh = '<div class="cb-date">29-12-2026</div><table><tr><td class="x">USD</td><td>12253.71</td><td class="cb-diff">+67.25</td></tr><tr><td>EUR</td><td>13084.51</td><td>+46.22</td></tr></table>';
-$mm = Sources::parseCbuMirror($mh, $mc);
-check($mm['USD']['rate'] === 12253.71 && $mm['USD']['date'] === '2026-12-29' && $mm['USD']['code'] === 'USD' && !isset($mm['EUR']), 'CBU mirror: only rows that continue the known rate');
-try { Sources::parseCbuMirror(str_replace('+67.25', '+1.00', $mh), $mc); check(false, 'CBU mirror rejects'); } catch (RuntimeException $e) { check(true, 'CBU mirror: inconsistent page rejected'); }
+$mc = [];
+foreach (['USD' => 12186.46, 'EUR' => 13038.29] as $c => $v) $mc[$c] = ['code' => $c, 'nominal' => 1, 'rate' => $v, 'diff' => 0.0, 'date' => '2026-12-28'];
+$mirrors = [
+    'uzrates.uz' => '<div class="cb-date">29-12-2026</div><table><tr><td class="x">USD</td><td>12253.71</td><td class="cb-diff">+67.25</td></tr><tr><td>EUR</td><td>13084.51</td><td>+1.00</td></tr></table>',
+    'goldenpages.uz' => '<table><thead><tr><th><span>1 USD</span></th><th><span>1 EUR</span></th></tr></thead><tbody><tr class="current-rate"><td>52</td><td class="text-nowrap">29.12.2026 - 29.12.2026</td><td> <span class="text-nowrap">12 253.71</span> <span class="positive"> +67.25 </span> </td><td> <span class="text-nowrap">13 084.51</span> <span class="positive"> +1.00 </span> </td></tr></tbody></table>',
+    'spot.uz' => '<time datetime="2026-12-28">x</time><table class="exchange-rates quick-rates"><thead><th>Сегодня, 28 декабря</th><th>Завтра, 29 декабря</th></thead><tbody><tr><td class="currency-name"><span itemprop="currency" >USD</span></td><td class="rate-value"><strong>12 186,46</strong></td><td class="rate-value-diff"><span>+80,23</span></td><td class="rate-value"><strong>12 253,71</strong></td><td class="rate-value-diff"><span>+67,25</span></td><td class="rate-chart"></td></tr></tbody></table>',
+];
+foreach ($mirrors as $name => $page) {
+    $mm = Sources::parseCbuMirror($name, $page, $mc);
+    check($mm['USD']['rate'] === 12253.71 && $mm['USD']['date'] === '2026-12-29' && !isset($mm['EUR']), "CBU backup $name: only rows that continue the known rate");
+    try { Sources::parseCbuMirror($name, str_replace('67', '11', $page), $mc); check(false, $name); } catch (RuntimeException $e) { check(true, "CBU backup $name: inconsistent page rejected"); }
+}
+$mx = Sources::parseExchangeMirror(['2026-12-31' => 12253.71], $mc);
+check($mx['USD']['date'] === '2027-01-01' && $mx['USD']['diff'] === 67.25, 'CBU backup exchange: next weekday, change from the known rate');
+try { Sources::parseExchangeMirror(['2026-12-25' => 12186.46], $mc); check(false, 'old session'); } catch (RuntimeException $e) { check(true, 'CBU backup exchange: old session ignored'); }
 check($cbu['USD']['rate'] === 12101.96, 'CBU USD rate');
 check($cbu['USD']['date'] === '2026-12-07', 'CBU date parsed');
 check($cbu['IRR']['nominal'] === 10, 'CBU nominal');

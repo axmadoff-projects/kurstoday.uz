@@ -40,27 +40,105 @@ final class Sources
     }
 
     /**
-     * Backup for tomorrow's rate when cbu.uz does not answer: uzrates.uz's CBU table. A row is accepted only if
-     * rate - change equals the CBU rate we already have, so a stale or broken page cannot pass. $cur = parseCbu().
+     * Backup sources for the CBU rate when cbu.uz does not answer. A row is accepted only if rate - change equals
+     * the CBU rate we already have, so a stale or broken page cannot pass. $cur = parseCbu() of the current rate.
      */
-    public static function parseCbuMirror(string $html, array $cur): array
+    public static function parseCbuMirror(string $source, string $html, array $cur): array
     {
-        if (!preg_match('~class="cb-date">\s*(\d{2}-\d{2}-\d{4})\s*<(.*?)</table>~s', $html, $m)) {
-            throw new RuntimeException('CBU mirror: table not found');
+        $num = fn(string $s): float => (float) str_replace(',', '.', preg_replace('~[^\d.,+-]~u', '', str_replace('&nbsp;', '', $s)));
+        $rows = []; // [date, code, rate, change]
+        if ($source === 'uzrates.uz' && preg_match('~class="cb-date">\s*(\d{2}-\d{2}-\d{4})\s*<(.*?)</table>~s', $html, $m)) {
+            $date = DateTimeImmutable::createFromFormat('!d-m-Y', $m[1])->format('Y-m-d');
+            preg_match_all('~<td[^>]*>([A-Z]{3})</td>\s*<td>([\d.]+)</td>\s*<td[^>]*>([+-]?[\d.]+)</td>~', $m[2], $all, PREG_SET_ORDER);
+            foreach ($all as [, $code, $rate, $diff]) $rows[] = [$date, $code, $num($rate), $num($diff)];
         }
-        $date = DateTimeImmutable::createFromFormat('!d-m-Y', $m[1])->format('Y-m-d');
-        preg_match_all('~<td[^>]*>([A-Z]{3})</td>\s*<td>([\d.]+)</td>\s*<td[^>]*>([+-]?[\d.]+)</td>~', $m[2], $rows, PREG_SET_ORDER);
+        if ($source === 'goldenpages.uz' && preg_match('~<thead>(?:(?!</thead>).)*?1 USD(.*?)</table>~s', $html, $m)) {
+            preg_match_all('~>1 ([A-Z]{3})<~', '>1 USD<' . $m[1], $codes); // column order comes from the header
+            preg_match_all('~<tr[^>]*>(.*?)</tr>~s', $m[1], $trs);
+            foreach ($trs[1] as $tr) {
+                if (!preg_match('~(\d{2}\.\d{2}\.\d{4})~', $tr, $d)) continue;
+                $date = DateTimeImmutable::createFromFormat('!d.m.Y', $d[1])->format('Y-m-d');
+                preg_match_all('~<span class="text-nowrap">([^<]+)</span>\s*<span[^>]*>\s*([+-]?[^<]+?)\s*</span>~', $tr, $v, PREG_SET_ORDER);
+                foreach ($v as $i => [, $rate, $diff]) if (isset($codes[1][$i])) $rows[] = [$date, $codes[1][$i], $num($rate), $num($diff)];
+            }
+        }
+        if ($source === 'spot.uz' && preg_match('~<time datetime="(\d{4})-(\d{2})-\d{2}".*?<table class="exchange-rates quick-rates"(.*?)</table>~s', $html, $m)) {
+            $months = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+            $dates = []; // columns "Сегодня, D месяца" and "Завтра, D месяца"
+            preg_match_all('~(?:Сегодня|Завтра),\s*(\d{1,2})\s+([а-я]+)~u', $m[3], $h, PREG_SET_ORDER);
+            foreach ($h as [, $day, $mon]) {
+                $n = array_search($mon, $months, true) + 1;
+                $dates[] = sprintf('%04d-%02d-%02d', (int) $m[1] + ($n < (int) $m[2] ? 1 : 0), $n, $day);
+            }
+            preg_match_all('~<tr[^>]*>(.*?)</tr>~s', $m[3], $trs);
+            foreach ($trs[1] as $tr) {
+                if (!preg_match('~itemprop="currency"\s*>\s*([A-Z]{3})~', $tr, $c)) continue;
+                $text = preg_replace('~<td class="(?:currency-name|rate-chart)".*?</td>~s', '', $tr);
+                $text = str_replace(['&nbsp;', "\u{00A0}"], ' ', trim(strip_tags(str_replace('</', ' | </', $text))));
+                preg_match_all('~(\d[\d ]*,\d+)[\s|]*([+-−]\s?[\d ]*\d(?:,\d+)?)~u', $text, $pairs, PREG_SET_ORDER);
+                foreach ($pairs as $i => [, $rate, $diff]) if (isset($dates[$i])) $rows[] = [$dates[$i], $c[1], $num($rate), $num(str_replace('−', '-', $diff))];
+            }
+        }
+        if (!$rows) {
+            throw new RuntimeException('rate table not found');
+        }
         $out = [];
-        foreach ($rows as [, $code, $rate, $diff]) {
+        foreach ($rows as [$date, $code, $rate, $diff]) {
             $c = $cur[$code] ?? null;
-            if ($c && $date > $c['date'] && abs((float) $rate - (float) $diff - $c['rate']) < 0.01) {
-                $out[$code] = ['rate' => (float) $rate, 'diff' => (float) $diff, 'date' => $date] + $c;
+            if ($c && $date > $c['date'] && $date > ($out[$code]['date'] ?? '') && abs($rate - $diff - $c['rate']) < 0.01) {
+                $out[$code] = ['rate' => $rate, 'diff' => $diff, 'date' => $date] + $c;
             }
         }
         if (!isset($out['USD'])) {
-            throw new RuntimeException("CBU mirror: no new USD rate ($date)");
+            throw new RuntimeException('no new USD rate (page: ' . max(array_column($rows, 0)) . ')');
         }
         return $out;
+    }
+
+    /**
+     * Last resort: the exchange's weighted average of a session equals the CBU rate of the next working day (USD only).
+     * shortcut: "next working day" skips weekends only; around public holidays the date is wrong, add a holiday list if it bites.
+     */
+    public static function parseExchangeMirror(array $trades, array $cur): array
+    {
+        $usd = $cur['USD'];
+        $day = array_key_first($trades);
+        if ($day === null || $day < $usd['date'] || abs($trades[$day] - $usd['rate']) / $usd['rate'] > 0.02) {
+            throw new RuntimeException('no new session (archive: ' . ($day ?? 'empty') . ')');
+        }
+        $next = new DateTimeImmutable($day);
+        do { $next = $next->modify('+1 day'); } while ((int) $next->format('N') > 5);
+        return ['USD' => ['rate' => (float) $trades[$day], 'diff' => round($trades[$day] - $usd['rate'], 2), 'date' => $next->format('Y-m-d')] + $usd];
+    }
+
+    /**
+     * Asks every backup source at once and takes the first usable one in the listed order.
+     * @return array{0: ?array, 1: array<string,string>} rates (or null) and what each source said
+     */
+    public static function cbuMirrors(array $config, array $cur, DateTimeImmutable $local): array
+    {
+        require_once __DIR__ . '/Forecast.php';
+        $urls = $config['sources']['cbu_mirrors'];
+        $pages = Http::multiGet($urls + ['uzrvb.uz' => Forecast::ARCHIVE], $config, 20);
+        $found = null;
+        $log = [];
+        foreach ($pages as $name => $page) {
+            try {
+                if ($page instanceof Throwable) throw $page;
+                if ($name === 'uzrvb.uz') {
+                    $rates = self::parseExchangeMirror(Forecast::parseArchive($page), $cur);
+                    // only after the CBU and the full sources have had their chance: this one has no EUR/RUB
+                    if ($local->format('H:i') < '18:30') throw new RuntimeException('waiting until 18:30: ' . $rates['USD']['rate']);
+                } else {
+                    $rates = self::parseCbuMirror($name, $page, $cur);
+                }
+                $log[$name] = 'ok ' . $rates['USD']['date'] . ' ' . $rates['USD']['rate'];
+                $found ??= $rates;
+            } catch (Throwable $e) {
+                $log[$name] = mb_substr($e->getMessage(), 0, 120);
+            }
+        }
+        return [$found, $log];
     }
 
     /**

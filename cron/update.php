@@ -49,6 +49,18 @@ try {
     $data['cbu_updated'] = $now;
 } catch (Throwable $e) {
     $data['errors'][] = 'cbu: ' . $e->getMessage();
+    // Backup sources: today's rate if ours is older, otherwise tomorrow's if one of them already has it.
+    if (!empty($data['cbu'])) {
+        $at = new DateTimeImmutable('now', new DateTimeZone('Asia/Tashkent'));
+        [$found, $data['cbu_mirrors']] = Sources::cbuMirrors($config, $data['cbu'], $at);
+        if ($found && $found['USD']['date'] <= $at->format('Y-m-d')) {
+            $data['cbu'] = $found + $data['cbu'];
+            $data['cbu_updated'] = $now;
+        } elseif ($found) {
+            $data['cbu_next'] = $found + ($data['cbu_next'] ?? []);
+            $data['cbu_next_found'] ??= $now;
+        }
+    }
 }
 
 // The CBU sets tomorrow's rate during the afternoon. From 11:00 each run asks for tomorrow's date until the answer

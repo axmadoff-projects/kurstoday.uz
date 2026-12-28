@@ -27,6 +27,7 @@ echo json_encode([
     'sites_total'    => count((array) ($r['sites'] ?? [])),
     'cbu_next'       => ($r['cbu_next']['USD']['date'] ?? null),
     'cbu_next_check' => $store->load('cbu_diag'),
+    'cbu_backups'    => $r['cbu_mirrors'] ?? null, // filled only while cbu.uz does not answer
     // own forecast of tomorrow's CBU rate (numbers only)
     'forecast'       => (function () use ($store) {
         $f = $store->load('forecast') ?? [];

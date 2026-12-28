@@ -16,7 +16,12 @@ return [
         'cbu'  => 'https://cbu.uz/uz/arkhiv-kursov-valyut/json/',
         // %s = Y-m-d
         'cbu_by_date' => 'https://cbu.uz/uz/arkhiv-kursov-valyut/json/all/%s/',
-        'cbu_mirror' => 'https://uzrates.uz/kurs-ot-czb-uzbekistana/', // backup for tomorrow's rate only
+        // Backups when cbu.uz does not answer, in order of trust (the exchange archive is added as the last resort).
+        'cbu_mirrors' => [
+            'uzrates.uz'     => 'https://uzrates.uz/kurs-ot-czb-uzbekistana/',
+            'spot.uz'        => 'https://www.spot.uz/ru/currency/',
+            'goldenpages.uz' => 'https://www.goldenpages.uz/kurs/',
+        ],
         'bank' => 'https://bank.uz/currency',
         // Overpass mirrors, tried in order.
         'overpass' => [

@@ -41,16 +41,13 @@ try {
     $err = mb_substr($e->getMessage(), 0, 200);
 }
 $via = 'cbu.uz';
-if ($next === null && !empty($data['cbu'])) {
-    try {
-        $next = Sources::parseCbuMirror(Http::get($config['sources']['cbu_mirror'], $config), $data['cbu']);
-        $via = 'uzrates.uz';
-    } catch (Throwable $e) {
-        $err .= ' | ' . mb_substr($e->getMessage(), 0, 200);
-    }
+$tried = [];
+if ($next === null && !empty($data['cbu']) && ($data['cbu_next']['USD']['date'] ?? '') <= $today) {
+    [$next, $tried] = Sources::cbuMirrors($config, $data['cbu'], $local);
+    $via = 'backup';
 }
 // shown in api/status.php: why tomorrow's rate is or isn't picked up
-$store->save(['at' => $local->format(DATE_ATOM), 'got' => $next['USD']['date'] ?? null, 'usd' => $next['USD']['rate'] ?? null, 'via' => $via, 'error' => $err ?? ''], 'cbu_diag');
+$store->save(['at' => $local->format(DATE_ATOM), 'got' => $next['USD']['date'] ?? null, 'usd' => $next['USD']['rate'] ?? null, 'via' => $via, 'backups' => $tried, 'error' => $err ?? ''], 'cbu_diag');
 if ($next && ($next['USD']['date'] ?? '') > $today) {
     $had = $data['cbu_next'] ?? null;
     if (!$had || Channel::nextSig($had) !== Channel::nextSig($next)) {
