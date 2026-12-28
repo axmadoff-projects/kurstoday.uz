@@ -80,6 +80,7 @@ final class Http
             CURLOPT_MAXREDIRS      => 3,
             CURLOPT_TIMEOUT        => $config['http_timeout'],
             CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_IPRESOLVE      => CURL_IPRESOLVE_V4, // .uz IPv6 addresses often do not answer (cbu.uz, 12-28)
             CURLOPT_USERAGENT      => $config['user_agent'],
             CURLOPT_ENCODING       => '',
             CURLOPT_HTTPHEADER     => $postBody !== null ? ['Accept: application/json, */*'] : ['Accept-Language: ru,uz;q=0.9,en;q=0.5'],
