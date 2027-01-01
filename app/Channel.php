@@ -59,6 +59,19 @@ final class Channel
         return (int) (new DateTimeImmutable('@' . ($now ?? time())))->setTimezone(new DateTimeZone('Asia/Tashkent'))->format('N') >= 6;
     }
 
+    /**
+     * A day with nothing new: a weekend, or a holiday (the CBU rate we fetched today still carries an older date).
+     * Such a day gets one post with all currencies, no forecast and no change alerts (user 01-01-2027).
+     */
+    public function quiet(?int $now = null): bool
+    {
+        if (self::weekend($now)) return true;
+        $today = (new DateTimeImmutable('@' . ($now ?? time())))->setTimezone(new DateTimeZone('Asia/Tashkent'))->format('Y-m-d');
+        $d = $this->store->load() ?? [];
+        $date = $d['cbu']['USD']['date'] ?? '';
+        return $date !== '' && $date < $today && str_starts_with((string) ($d['cbu_updated'] ?? ''), $today);
+    }
+
     public function save(array $s): void { $this->store->save($s, 'channel'); }
 
     public static function gdReady(): bool { return function_exists('imagettftext') && function_exists('imagepng'); }
@@ -173,6 +186,13 @@ final class Channel
         [$date, $time, $dmy] = $this->stamp($v, $lang);
         $h = fn($s) => htmlspecialchars((string) $s, ENT_NOQUOTES);
         $sub = $this->subLine($lang);
+        if ($kind === 'cbu' && $this->quiet()) {
+            $ru = $lang === 'ru';
+            $cb = $this->cbuOf($v, 'USD');
+            return '🗓 <b>' . ($ru ? 'Курс на сегодня, без изменений' : 'Bugungi kurs özgarmadi') . ' · ' . $dmy . "</b>\n"
+                . ($cb ? '💵 ' . ($ru ? 'Доллар по курсу ЦБ: ' : 'Dollar, MB kursi: ') . '<b>' . self::rate($cb['rate']) . "</b>\n" : '')
+                . "\n📊 <a href=\"" . $this->site($lang) . '">' . $h(sprintf($L['cap_all'], $v->bankCount())) . "</a>\n" . $sub;
+        }
         if ($kind === 'cbu') {
             $out = '🗓 <b>' . $h($L['title_cbu']) . ' · ' . $dmy . "</b>\n\n";
             foreach (['USD', 'EUR', 'RUB'] as $c) {
@@ -634,7 +654,10 @@ final class Channel
         $L = self::L($lang);
         [$date, $time, $dmy] = $this->stamp($v, $lang);
         $im = $this->canvas(1440);
-        $this->header($im, 'USD', $L['h_cbu'][0], $L['h_cbu'][1], $dmy . '   ' . $time, $lang);
+        $quiet = $this->quiet();
+        $ru = $lang === 'ru';
+        $h1 = !$quiet ? $L['h_cbu'] : ($ru ? ['Курс валют на сегодня', 'без изменений'] : ['Bugungi valyuta kursi', 'özgarmadi']);
+        $this->header($im, 'USD', $h1[0], $h1[1], $dmy . '   ' . $time, $lang);
         // CBU cards: 3 x 2
         $list = array_values(array_filter(['USD', 'EUR', 'RUB', 'GBP', 'KZT', 'CNY'], fn($c) => $this->cbuOf($v, $c)));
         $cw = 316; $ch = 170; $gx = 26;
@@ -645,7 +668,9 @@ final class Channel
             $this->rrect($im, $x, $y, $x + $cw, $y + $ch, 24, $this->col($im, '#ffffff'));
             $this->txt($im, $c . ($cb['nominal'] > 1 ? ' ×' . $cb['nominal'] : ''), 26, 800, $x + 28, $y + 50, '#6b7891');
             $this->txt($im, self::rate(round($cb['rate'], 2)), 42, 800, $x + 28, $y + 112, '#0e1a33', 'l', $cw - 40);
-            if (abs($cb['diff']) >= 0.005) {
+            if ($quiet) { // "diff" is the change before the holiday, it would read as today's
+                $this->txt($im, $ru ? 'без изменений' : 'özgarişsiz', 24, 700, $x + 28, $y + 148, '#6b7891');
+            } elseif (abs($cb['diff']) >= 0.005) {
                 $up = $cb['diff'] > 0;
                 $this->triangle($im, $x + 38, $y + 146, $up, $up ? '#12a150' : '#d93a3a');
                 $this->txt($im, ($up ? '+' : '−') . self::rate(round(abs($cb['diff']), 2)), 24, 700, $x + 56, $y + 148, $up ? '#12a150' : '#d93a3a');
@@ -776,10 +801,11 @@ final class Channel
         $day = (new DateTimeImmutable('@' . $now))->setTimezone($tz)->format('Y-m-d');
         $done = [];
         $items = $s['schedule'];
-        if (self::weekend($now)) {
-            // weekends: only one short post (USD top-5 picture) at the first scheduled time
+        if ($this->quiet($now)) {
+            // one post only (all currencies in one picture), at the first scheduled time
+            if (array_filter(array_keys($s['sent']), fn($k) => str_starts_with((string) $k, $day))) return [];
             usort($items, fn($a, $b) => strcmp($a['time'], $b['time']));
-            $items = [['time' => $items[0]['time'], 'kind' => 'top', 'ccy' => 'USD']];
+            $items = [['time' => $items[0]['time'], 'kind' => 'cbu', 'ccy' => 'USD']];
         }
         foreach ($items as $item) {
             $at = DateTimeImmutable::createFromFormat('Y-m-d H:i', $day . ' ' . $item['time'], $tz);
@@ -1038,7 +1064,7 @@ final class Channel
         $s = $this->settings();
         if (empty($s['fc_on']) || !array_filter($s['chats'])) return null;
         $now ??= time();
-        if (self::weekend($now)) return null;
+        if ($this->quiet($now)) return null;
         $tz = new DateTimeZone('Asia/Tashkent');
         $local = (new DateTimeImmutable('@' . $now))->setTimezone($tz);
         $day = $local->format('Y-m-d');
@@ -1138,7 +1164,7 @@ final class Channel
         $cur = $this->usdSnapshot();
         $base = $s['alert_base'] ?? [];
         $hour = (int) $local->format('G');
-        if (self::weekend($now) || empty($base['q']) || ($base['day'] ?? '') !== $day || $local->format('H:i') < self::alertStart($s) || $local->format('H:i') > '18:05') { // until the 18:00 run (user's choice)
+        if ($this->quiet($now) || empty($base['q']) || ($base['day'] ?? '') !== $day || $local->format('H:i') < self::alertStart($s) || $local->format('H:i') > '18:05') { // until the 18:00 run (user's choice)
             // a new day, the night, or the banks' morning repricing before the first morning post:
             // keep counting from the current rates (morning rates are covered by that post)
             $s['alert_base'] = ['day' => $day, 'q' => $cur, 'at' => $now];
